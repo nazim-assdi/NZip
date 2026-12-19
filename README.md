@@ -13,9 +13,16 @@ The shipping application is a .NET MAUI 11 application using native WinUI 3 cont
 - Create standard ZIP archives.
 - Create 7Z archives using LZMA2 compression.
 - Preview small text files.
+- Open archives passed from Windows Explorer or Android file managers.
+- Register NZip in Windows Open with / Default Apps for ZIP, RAR, 7Z, TAR, GZIP, BZIP2 and XZ associations.
+- Offer Android open-with handling for common archive MIME types.
 - Keep archive processing on the local device. NZip does not upload files.
 
 RAR is a proprietary, closed compression format. NZip reads and extracts RAR archives but does not create RAR files. It creates ZIP and 7Z archives instead.
+
+## File associations
+
+The Windows installer registers NZip as an available handler for common archive extensions. Windows 10/11 protects the user's default-app choice, so setup does not silently replace another app. After installation, open **Settings → Apps → Default apps**, choose the `.zip` file type, and select **NZip**. You can also right-click a ZIP file and choose **Open with → NZip**. Android exposes NZip in the system Open with picker for supported archive MIME types; the system may remember it as the preferred app after you choose Always.
 
 ## Native project
 
