@@ -1,41 +1,38 @@
-# NZip
+# NZip Native
 
-A focused, privacy-first archive manager for opening, browsing, previewing, creating and extracting archives.
+NZip is being rebuilt as a native archive manager for Windows and Android.
 
-## What it does
+The shipping application is a .NET MAUI 11 application using native WinUI 3 controls on Windows and native Android controls on Android. It does not use a browser, Chromium, Electron, WebView, or an AI service.
 
-- **Open and inspect:** RAR4, RAR5, ZIP, TAR, TAR.GZ / TGZ and GZIP.
-- **Create archives:** standard ZIP files with Store, Balanced and Maximum compression.
-- **Extract files:** every extraction creates a standard ZIP download, including selected files and preserved empty folders. No folder picker or browser-specific extraction path is used.
-- **Browse comfortably:** folder navigation, search, file-type filters, sortable columns, multi-selection and file previews.
-- **Encrypted RAR:** password prompt and local extraction support.
-- **Offline and private by design:** after the first successful production app load and service-worker installation, the app shell and local RAR decoder are cached for offline use. Archive data is processed on-device and is never uploaded.
+## Archive capabilities
 
-## Format notes
+- Open RAR, RAR5, 7Z, ZIP, TAR and common compressed TAR/GZIP archives through SharpCompress.
+- Browse archive entries, sizes, timestamps and encryption state.
+- Extract all or selected entries to a user-selected folder.
+- Test archive contents by decompressing entries and checking available checksums.
+- Create ZIP archives, including optional AES-encrypted ZIP files.
+- Create 7Z archives using LZMA2 compression.
+- Preview small text files.
+- Keep archive processing on the local device. NZip does not upload files.
 
-NZip currently creates **ZIP** archives only. It can read and extract the formats listed above. **7Z is not supported yet** and is intentionally not shown as a supported format.
+RAR is a proprietary, closed compression format. NZip reads and extracts RAR archives but does not create RAR files. It creates ZIP and 7Z archives instead.
 
-ZIP encryption and some advanced archive features are not currently supported. A successful archive listing does not guarantee that every file inside a damaged or unusual archive can be extracted.
+## Native project
 
-## Run locally
+Project: native/NZip.Native/NZip.Native.csproj
 
-Requirements: Node.js 22.12 or later.
+Requirements: .NET 11 SDK, .NET MAUI 11 workload, Android SDK for Android builds, and Visual Studio 2026 with MAUI/WinUI support for local Windows development.
 
-```bash
-npm install
-npm run dev
-```
+## Build
 
-Open the local URL printed by Vite.
+Windows self-contained application: install MAUI workload, then publish the Windows target with RuntimeIdentifierOverride=win-x64, WindowsPackageType=None and WindowsAppSDKSelfContained=true. The GitHub workflow wraps the published files in NZip-Setup-x64.exe.
 
-## Verify the project
+Android installable development APK: install the maui-android workload and build the net11.0-android target in Debug configuration with AndroidPackageFormat=apk.
 
-```bash
-npm run check
-```
+## GitHub Actions artifacts
 
-This runs the TypeScript check, archive utility tests and production build.
+The NZip Native Builds workflow publishes NZip-Setup-x64.exe and NZip-Android.apk. The Android artifact is debug-signed for device testing. A production APK/AAB for Play Store or stable in-place updates should be signed with a private release keystore owned by the publisher.
 
-## Privacy
+## Security and attribution
 
-Recent activity stores archive metadata (name, format, file size, file count and opened time) in local browser storage. It does not store archive contents. Theme preference is also stored locally. The production service worker caches the app shell and local decoder after the first visit. ZIP compression and extraction use the CPU-based JSZip DEFLATE engine; GPU acceleration is not currently implemented. WebGPU is not used for archive compression.
+Archive paths are validated before extraction. Solid RAR and 7Z archives are processed sequentially for better extraction performance. NZip is an independent product and does not include WinRAR source code, proprietary artwork or trademarks.

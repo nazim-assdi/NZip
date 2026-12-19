@@ -1,0 +1,225 @@
+using System.Text;
+using NZip.Native.Models;
+using SharpCompress.Archives;
+using SharpCompress.Common;
+using SharpCompress.Readers;
+using SharpCompress.Writers;
+
+namespace NZip.Native.Services;
+
+public sealed class ArchiveService
+{
+    private static ReaderOptions Options(string? password) =>
+        string.IsNullOrEmpty(password) ? ReaderOptions.ForFilePath : ReaderOptions.ForFilePath.WithPassword(password);
+
+    public IReadOnlyList<ArchiveItem> ListEntries(string path, string? password = null)
+    {
+        using var archive = ArchiveFactory.OpenArchive(path, Options(password));
+        return archive.Entries.Select(entry =>
+        {
+            var key = NormalizeKey(entry.Key);
+            var name = key.TrimEnd('/').Split('/').LastOrDefault() ?? key;
+            var ext = Path.GetExtension(name).TrimStart('.');
+            return new ArchiveItem
+            {
+                Key = key, Name = name, RelativePath = key,
+                IsDirectory = entry.IsDirectory, IsEncrypted = entry.IsEncrypted,
+                Size = entry.Size, CompressedSize = entry.CompressedSize,
+                Modified = entry.LastModifiedTime,
+                TypeText = entry.IsDirectory ? "Folder" : (ext.Length > 0 ? ext.ToUpperInvariant() : "File"),
+                Icon = ArchiveItem.GetIcon(key, entry.IsDirectory)
+            };
+        }).OrderByDescending(x => x.IsDirectory).ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public void Extract(string archivePath, string destination, IReadOnlyCollection<string>? selected,
+        string? password, Action<int, string>? progress, CancellationToken token = default)
+    {
+        Directory.CreateDirectory(destination);
+        var root = Path.GetFullPath(destination);
+        if (!root.EndsWith(Path.DirectorySeparatorChar)) root += Path.DirectorySeparatorChar;
+        using var archive = ArchiveFactory.OpenArchive(archivePath, Options(password));
+        var files = archive.Entries.Where(entry => !entry.IsDirectory).ToList();
+
+        foreach (var folder in archive.Entries.Where(entry => entry.IsDirectory && IsSelected(entry.Key, selected)))
+        {
+            token.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(GetSafePath(root, folder.Key));
+        }
+
+        var total = Math.Max(1, files.Count(entry => IsSelected(entry.Key, selected)));
+        var completed = 0;
+
+        if (archive.IsSolid || archive.Type == ArchiveType.SevenZip)
+        {
+            using var reader = archive.ExtractAllEntries();
+            while (reader.MoveToNextEntry())
+            {
+                token.ThrowIfCancellationRequested();
+                var current = reader.Entry;
+                if (current.IsDirectory) continue;
+                using var input = reader.OpenEntryStream();
+                if (IsSelected(current.Key, selected))
+                {
+                    var target = GetSafePath(root, current.Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 131072, FileOptions.SequentialScan);
+                    Copy(input, output, token);
+                    completed++;
+                    progress?.Invoke((int)Math.Round(completed * 100d / total), Path.GetFileName(current.Key));
+                }
+                else input.CopyTo(Stream.Null, 131072);
+            }
+        }
+        else
+        {
+            foreach (var entry in files.Where(entry => IsSelected(entry.Key, selected)))
+            {
+                token.ThrowIfCancellationRequested();
+                var target = GetSafePath(root, entry.Key);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                using var input = entry.OpenEntryStream();
+                using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 131072, FileOptions.SequentialScan);
+                Copy(input, output, token);
+                completed++;
+                progress?.Invoke((int)Math.Round(completed * 100d / total), Path.GetFileName(entry.Key));
+            }
+        }
+        progress?.Invoke(100, "Extraction complete");
+    }
+
+    public void Test(string path, string? password, Action<int, string>? progress, CancellationToken token = default)
+    {
+        using var archive = ArchiveFactory.OpenArchive(path, Options(password));
+        var files = archive.Entries.Where(entry => !entry.IsDirectory).ToList();
+        var total = Math.Max(1, files.Count);
+        var completed = 0;
+        if (archive.IsSolid || archive.Type == ArchiveType.SevenZip)
+        {
+            using var reader = archive.ExtractAllEntries();
+            while (reader.MoveToNextEntry())
+            {
+                token.ThrowIfCancellationRequested();
+                if (reader.Entry.IsDirectory) continue;
+                using var data = reader.OpenEntryStream();
+                data.CopyTo(Stream.Null, 131072);
+                completed++;
+                progress?.Invoke((int)Math.Round(completed * 100d / total), Path.GetFileName(reader.Entry.Key));
+            }
+        }
+        else
+        {
+            foreach (var entry in files)
+            {
+                token.ThrowIfCancellationRequested();
+                using var data = entry.OpenEntryStream();
+                data.CopyTo(Stream.Null, 131072);
+                completed++;
+                progress?.Invoke((int)Math.Round(completed * 100d / total), Path.GetFileName(entry.Key));
+            }
+        }
+        progress?.Invoke(100, "Integrity test passed");
+    }
+
+    public string ReadTextEntry(string path, string key, string? password = null, int maxBytes = 262144)
+    {
+        using var archive = ArchiveFactory.OpenArchive(path, Options(password));
+        var entry = archive.Entries.FirstOrDefault(item => string.Equals(NormalizeKey(item.Key), NormalizeKey(key), StringComparison.Ordinal));
+        if (entry is null || entry.IsDirectory) throw new InvalidOperationException("The selected file is not available.");
+        using var source = entry.OpenEntryStream();
+        using var memory = new MemoryStream();
+        var buffer = new byte[81920];
+        while (memory.Length <= maxBytes)
+        {
+            var read = source.Read(buffer, 0, Math.Min(buffer.Length, maxBytes + 1 - (int)memory.Length));
+            if (read <= 0) break;
+            memory.Write(buffer, 0, read);
+        }
+        var bytes = memory.ToArray();
+        if (bytes.AsSpan().Contains((byte)0)) return "This file appears to be binary and cannot be previewed as plain text.";
+        var text = Encoding.UTF8.GetString(bytes);
+        if (source.ReadByte() != -1 || bytes.Length > maxBytes) text += Environment.NewLine + Environment.NewLine + "[Preview truncated]";
+        return text;
+    }
+
+    public void CreateArchive(IReadOnlyList<string> sourceFiles, string outputPath, bool sevenZip,
+        string? password, Action<int, string>? progress, CancellationToken token = default)
+    {
+        var files = sourceFiles.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (files.Count == 0) throw new InvalidOperationException("Select at least one file.");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+        using var output = new FileStream(outputPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 131072, FileOptions.SequentialScan);
+        IWriter writer;
+        if (sevenZip)
+        {
+            var options = new SevenZipWriterOptions(CompressionType.LZMA2)
+            {
+                CompressHeader = true,
+                LzmaProperties = new LzmaEncoderProperties()
+            };
+            writer = WriterFactory.OpenWriter(output, ArchiveType.SevenZip, options);
+        }
+        else
+        {
+            var options = new ZipWriterOptions(CompressionType.Deflate)
+            {
+                CompressionLevel = 6,
+                UseZip64 = true,
+                Password = string.IsNullOrWhiteSpace(password) ? null : password
+            };
+            writer = WriterFactory.OpenWriter(output, ArchiveType.Zip, options);
+        }
+
+        using (writer)
+        {
+            for (var index = 0; index < files.Count; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                var path = files[index];
+                using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, FileOptions.SequentialScan);
+                writer.Write(Path.GetFileName(path), source, File.GetLastWriteTimeUtc(path));
+                progress?.Invoke((int)Math.Round((index + 1) * 100d / files.Count), Path.GetFileName(path));
+            }
+        }
+        progress?.Invoke(100, "Archive created");
+    }
+
+    private static bool IsSelected(string key, IReadOnlyCollection<string>? selected)
+    {
+        if (selected is null || selected.Count == 0) return true;
+        var normalized = NormalizeKey(key);
+        foreach (var selectedKey in selected)
+        {
+            var candidate = NormalizeKey(selectedKey);
+            if (string.Equals(normalized, candidate, StringComparison.OrdinalIgnoreCase)) return true;
+            if (candidate.EndsWith('/') && normalized.StartsWith(candidate, StringComparison.OrdinalIgnoreCase)) return true;
+            if (normalized.StartsWith(candidate.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private static string NormalizeKey(string? key) => (key ?? string.Empty).Replace('\\', '/').TrimStart('/');
+
+    private static string GetSafePath(string root, string key)
+    {
+        var segments = NormalizeKey(key).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0 || segments.Any(segment =>
+            segment is "." or ".." || segment.Contains(':') || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            throw new InvalidDataException("The archive contains an unsafe file path.");
+        var target = Path.GetFullPath(Path.Combine(root, Path.Combine(segments)));
+        if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The archive contains a path outside the selected folder.");
+        return target;
+    }
+
+    private static void Copy(Stream source, Stream destination, CancellationToken token)
+    {
+        var buffer = new byte[131072];
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            token.ThrowIfCancellationRequested();
+            destination.Write(buffer, 0, read);
+        }
+    }
+}

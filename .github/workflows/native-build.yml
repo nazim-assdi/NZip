@@ -1,0 +1,74 @@
+name: NZip Native Builds
+on:
+  push:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/native-build.yml", "README.md"]
+  pull_request:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/native-build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-installer:
+    name: Windows x64 installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Install MAUI workload
+        run: dotnet workload install maui
+      - name: Restore
+        run: dotnet restore native/NZip.Native/NZip.Native.csproj
+      - name: Publish self-contained Windows app
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:GITHUB_WORKSPACE "artifacts/windows/publish"
+          New-Item -ItemType Directory -Force -Path $publish | Out-Null
+          dotnet publish native/NZip.Native/NZip.Native.csproj -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o $publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build EXE installer
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:GITHUB_WORKSPACE "artifacts/windows/publish"
+          $output = Join-Path $env:GITHUB_WORKSPACE "artifacts/windows"
+          $programFilesX86 = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
+          $compiler = Join-Path $programFilesX86 "Inno Setup 6\ISCC.exe"
+          & $compiler "/DSourceDir=$source" "/DOutputDir=$output" "native/NZip.Native/Installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: NZip-Windows-x64-Installer
+          path: artifacts/windows/NZip-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+      - name: Build installable Android debug APK
+        run: dotnet build native/NZip.Native/NZip.Native.csproj -f net11.0-android -c Debug -p:AndroidPackageFormat=apk
+      - name: Collect APK
+        shell: bash
+        run: |
+          mkdir -p artifacts/android
+          find native/NZip.Native/bin/Debug/net11.0-android -type f -name "*.apk" -exec cp {} artifacts/android/NZip-Android.apk \;
+          test -s artifacts/android/NZip-Android.apk
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NZip-Android-APK
+          path: artifacts/android/NZip-Android.apk
+          if-no-files-found: error
+          retention-days: 14

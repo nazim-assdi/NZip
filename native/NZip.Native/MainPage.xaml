@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage x:Class="NZip.Native.MainPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:NZip.Native.Models"
+    BackgroundColor="#0B1220"
+    Shell.NavBarIsVisible="False">
+    <Grid Padding="14" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+        <Border Grid.Row="0" BackgroundColor="#121D2D" Stroke="#293A52" StrokeThickness="1" StrokeShape="RoundRectangle 15" Padding="14,11">
+            <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="12">
+                <Border BackgroundColor="#4777F5" StrokeThickness="0" StrokeShape="RoundRectangle 11" WidthRequest="42" HeightRequest="42" VerticalOptions="Center">
+                    <Label Text="N" FontSize="25" FontAttributes="Bold" TextColor="White" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                </Border>
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <Label Text="NZIP" FontSize="17" FontAttributes="Bold" CharacterSpacing="3" TextColor="#F3F6FC" />
+                    <Label Text="NATIVE ARCHIVE MANAGER" FontSize="9" CharacterSpacing="1.8" TextColor="#91A4BE" />
+                </VerticalStackLayout>
+                <VerticalStackLayout Grid.Column="2" Spacing="2" VerticalOptions="Center" HorizontalOptions="End">
+                    <Label x:Name="ArchiveFormatLabel" Text="READY" FontSize="10" FontAttributes="Bold" TextColor="#91A4BE" HorizontalTextAlignment="End" />
+                    <Label x:Name="ArchiveSummaryLabel" Text="No archive open" FontSize="10" TextColor="#71839C" HorizontalTextAlignment="End" />
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+        <FlexLayout Grid.Row="1" Direction="Row" Wrap="Wrap" AlignItems="Center" JustifyContent="Start">
+            <Button Text="Open" Clicked="OnOpenClicked" BackgroundColor="#4777F5" BorderColor="#4777F5" />
+            <Button Text="Extract" Clicked="OnExtractClicked" />
+            <Button Text="Test" Clicked="OnTestClicked" />
+            <Button Text="Preview" Clicked="OnPreviewClicked" />
+            <Button Text="New ZIP" Clicked="OnCreateZipClicked" />
+            <Button Text="New 7Z" Clicked="OnCreateSevenZipClicked" />
+            <Button Text="Select All" Clicked="OnSelectAllClicked" />
+        </FlexLayout>
+        <Border Grid.Row="2" BackgroundColor="#121D2D" Stroke="#293A52" StrokeThickness="1" StrokeShape="RoundRectangle 11" Padding="10,2">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Entry x:Name="SearchEntry" Placeholder="Search files and folders…" ClearButtonVisibility="WhileEditing" TextChanged="OnSearchChanged" FontSize="13" VerticalOptions="Center" />
+                <Label Grid.Column="1" x:Name="VisibleCountLabel" Text="0 items" FontSize="11" TextColor="#91A4BE" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+        <Border Grid.Row="3" BackgroundColor="#121D2D" Stroke="#293A52" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="0">
+            <Grid RowDefinitions="Auto,*">
+                <Grid Padding="13,11" ColumnDefinitions="34,*,88,94" BackgroundColor="#19263A">
+                    <Label Grid.Column="1" Text="NAME" FontSize="10" FontAttributes="Bold" CharacterSpacing="1" TextColor="#91A4BE" />
+                    <Label Grid.Column="2" Text="SIZE" FontSize="10" FontAttributes="Bold" CharacterSpacing="1" TextColor="#91A4BE" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="3" Text="TYPE" FontSize="10" FontAttributes="Bold" CharacterSpacing="1" TextColor="#91A4BE" HorizontalTextAlignment="End" />
+                </Grid>
+                <CollectionView Grid.Row="1" x:Name="EntriesView" SelectionMode="Multiple" SelectionChanged="OnSelectionChanged" ItemsLayout="VerticalList">
+                    <CollectionView.EmptyView>
+                        <VerticalStackLayout Padding="24" Spacing="9" VerticalOptions="Center" HorizontalOptions="Center">
+                            <Label Text="▣" FontSize="35" TextColor="#58739B" HorizontalTextAlignment="Center" />
+                            <Label Text="No archive is open" FontSize="16" FontAttributes="Bold" TextColor="#E7EEF9" HorizontalTextAlignment="Center" />
+                            <Label Text="Open a RAR, 7Z, ZIP, TAR or other supported archive." FontSize="12" TextColor="#91A4BE" HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </CollectionView.EmptyView>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="models:ArchiveItem">
+                            <Grid Padding="12,9" ColumnDefinitions="34,*,88,94" ColumnSpacing="6">
+                                <Label Text="{Binding Icon}" FontSize="18" VerticalOptions="Center" HorizontalTextAlignment="Center" />
+                                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                    <Label Text="{Binding Name}" FontSize="12" FontAttributes="Bold" TextColor="#EAF0F8" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding RelativePath}" FontSize="9" TextColor="#7F93AE" LineBreakMode="TailTruncation" />
+                                </VerticalStackLayout>
+                                <Label Grid.Column="2" Text="{Binding SizeText}" FontSize="10" TextColor="#B3C0D1" HorizontalTextAlignment="End" VerticalOptions="Center" />
+                                <Label Grid.Column="3" Text="{Binding TypeText}" FontSize="10" TextColor="#91A4BE" HorizontalTextAlignment="End" VerticalOptions="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Grid>
+        </Border>
+        <Border Grid.Row="4" BackgroundColor="#121D2D" Stroke="#293A52" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="12,9">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label x:Name="StatusLabel" Text="Ready. All archive operations run locally." FontSize="10" TextColor="#A7B7CC" VerticalOptions="Center" />
+                    <Label x:Name="ProgressLabel" Grid.Column="1" Text="" FontSize="10" TextColor="#A7B7CC" VerticalOptions="Center" />
+                </Grid>
+                <ProgressBar Grid.Row="1" x:Name="TaskProgress" Progress="0" ProgressColor="#4777F5" BackgroundColor="#293A52" HeightRequest="4" IsVisible="False" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>
