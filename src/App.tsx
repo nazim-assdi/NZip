@@ -10,12 +10,10 @@ import {
 } from './types/archive';
 import {
   exportEntriesAsZip,
-  extractEntriesToFolder,
   getSuggestedZipName,
   openArchiveFile,
   triggerDownloadBlob,
   triggerDownloadBytes,
-  supportsFolderExtraction,
 } from './utils/archiveEngine';
 import { buildSampleArchive } from './utils/sampleArchive';
 import {
@@ -279,44 +277,32 @@ export default function App() {
     async (entries: ArchiveEntry[], suffix?: string) => {
       if (!archive || entries.length === 0) return;
       setIsBusy(true);
+      showTransientNotice({ tone: 'info', message: 'Preparing ZIP archive…', progress: 5 }, 0);
 
       try {
         const fileCount = entries.filter((entry) => !entry.isDirectory).length;
-        if (fileCount === 0) {
-          throw new Error('No files selected to extract.');
+        const folderCount = entries.filter((entry) => entry.isDirectory).length;
+        if (fileCount === 0 && folderCount === 0) {
+          throw new Error('No archive entries were selected.');
         }
 
-        if (supportsFolderExtraction()) {
-          showTransientNotice({ tone: 'info', message: 'Choose a destination folder…', progress: 0 }, 0);
-          await extractEntriesToFolder(archive, entries, (percent, label) => {
-            setNotice({ tone: 'info', message: label, progress: percent });
-          });
-          showTransientNotice(
-            { tone: 'success', message: `Extracted ${fileCount} ${fileCount === 1 ? 'file' : 'files'} to the selected folder.` },
-            4200
-          );
-        } else {
-          showTransientNotice({ tone: 'info', message: 'Preparing ZIP fallback…', progress: 5 }, 0);
-          const blob = await exportEntriesAsZip(archive, entries, (percent, label) => {
-            setNotice({ tone: 'info', message: label, progress: percent });
-          });
-          const outName = getSuggestedZipName(archive.fileName, suffix);
-          triggerDownloadBlob(blob, outName);
-          showTransientNotice(
-            { tone: 'info', message: `Folder access is unavailable in this browser. Downloaded ${outName} instead.` },
-            5200
-          );
-        }
+        const blob = await exportEntriesAsZip(archive, entries, (percent, label) => {
+          setNotice({ tone: 'info', message: label, progress: percent });
+        });
+        const outName = getSuggestedZipName(archive.fileName, suffix);
+        triggerDownloadBlob(blob, outName);
+        showTransientNotice(
+          { tone: 'success', message: `Created ${outName} with ${fileCount} ${fileCount === 1 ? 'file' : 'files'}.` },
+          4500
+        );
       } catch (err) {
         if (err instanceof PasswordRequiredError) {
           setNotice(null);
           handleRequestPassword();
-        } else if (err instanceof DOMException && err.name === 'AbortError') {
-          showTransientNotice({ tone: 'info', message: 'Extraction cancelled.' });
         } else {
           showTransientNotice({
             tone: 'error',
-            message: err instanceof Error ? err.message : 'Extraction failed.',
+            message: err instanceof Error ? err.message : 'ZIP extraction failed.',
           });
         }
       } finally {
