@@ -89,7 +89,7 @@ export function CreateArchiveView({
     <main className="mx-auto max-w-[1040px] px-4 py-10 sm:px-6 lg:py-12">
       <div className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight text-[#111827] sm:text-3xl dark:text-[#F3F4F6]">
-          Create ZIP Archive
+          Create a ZIP archive
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[#525B6B] dark:text-[#9CA6B5]">
           Bundle individual files or entire folders into a standard, portable ZIP package directly inside your browser.
@@ -332,7 +332,7 @@ export function CreateArchiveView({
             className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#1E3A5F] px-4 text-sm font-medium text-white transition-colors hover:bg-[#162C49] disabled:opacity-50 dark:bg-[#254A78] dark:hover:bg-[#2D5990]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {isBuilding ? 'Building ZIP...' : 'Build & Download ZIP'}
+            {isBuilding ? 'Creating ZIP...' : 'Create ZIP archive'}
           </button>
         </aside>
       </div>
