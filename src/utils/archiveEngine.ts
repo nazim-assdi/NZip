@@ -493,6 +493,90 @@ export async function createZipFromFiles(
   return blob;
 }
 
+
+interface NZipWritableFile {
+  write(data: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort?: () => Promise<void>;
+}
+
+interface NZipFileHandle {
+  createWritable(): Promise<NZipWritableFile>;
+}
+
+interface NZipDirectoryHandle {
+  getDirectoryHandle(name: string, options: { create: boolean }): Promise<NZipDirectoryHandle>;
+  getFileHandle(name: string, options: { create: boolean }): Promise<NZipFileHandle>;
+}
+
+type NZipPickerWindow = Window & {
+  showDirectoryPicker?: (options?: { mode: 'readwrite' }) => Promise<NZipDirectoryHandle>;
+};
+
+export function supportsFolderExtraction(): boolean {
+  return typeof (window as NZipPickerWindow).showDirectoryPicker === 'function';
+}
+
+/**
+ * Extracts archive entries into a user-selected folder using the browser's
+ * File System Access API. Archive paths are sanitized before any file is written.
+ */
+export async function extractEntriesToFolder(
+  archive: OpenedArchive,
+  entries: ArchiveEntry[],
+  onProgress?: (percent: number, label: string) => void
+): Promise<void> {
+  const picker = (window as NZipPickerWindow).showDirectoryPicker;
+  if (!picker) {
+    throw new UnsupportedArchiveError('Folder extraction is unavailable in this browser.');
+  }
+
+  const files = entries.filter((entry) => !entry.isDirectory);
+  if (files.length === 0) throw new Error('No files selected to extract.');
+
+  // Call the picker before the first await so the browser can associate it with
+  // the user's Extract button click.
+  const root = await picker.call(window, { mode: 'readwrite' });
+
+  const ensureDirectory = async (segments: string[]): Promise<NZipDirectoryHandle> => {
+    let current = root;
+    for (const segment of segments) {
+      current = await current.getDirectoryHandle(segment, { create: true });
+    }
+    return current;
+  };
+
+  // Preserve explicitly stored empty directories as well as implicit folders.
+  for (const entry of entries.filter((item) => item.isDirectory)) {
+    const segments = sanitizeArchivePath(entry.path).split('/').filter(Boolean);
+    if (segments.length) await ensureDirectory(segments);
+  }
+
+  for (let index = 0; index < files.length; index++) {
+    const entry = files[index];
+    const safePath = sanitizeArchivePath(entry.path);
+    const segments = safePath.split('/').filter(Boolean);
+    if (segments.length === 0) continue;
+
+    const fileName = segments.pop()!;
+    const parent = await ensureDirectory(segments);
+    onProgress?.(Math.round((index / files.length) * 90), `Extracting ${entry.name}`);
+
+    const bytes = await archive.getEntryBytes(entry);
+    const fileHandle = await parent.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    try {
+      await writable.write(bytes);
+      await writable.close();
+    } catch (error) {
+      try { await writable.abort?.(); } catch { /* Preserve the original write error. */ }
+      throw error;
+    }
+  }
+
+  onProgress?.(100, 'Extraction complete');
+}
+
 export function triggerDownloadBytes(bytes: Uint8Array, fileName: string): void {
   const mime = getMimeType(fileName);
   const copy = new Uint8Array(bytes.byteLength);
