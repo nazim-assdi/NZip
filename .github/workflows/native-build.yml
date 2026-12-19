@@ -21,7 +21,7 @@ jobs:
       - name: Install MAUI workload
         run: dotnet workload install maui-windows
       - name: Restore
-        run: dotnet restore native/NZip.Native/NZip.Native.csproj -p:TargetFramework=net11.0-windows10.0.19041.0
+        run: dotnet restore native/NZip.Native/NZip.Native.csproj -p:TargetFramework=net11.0-windows10.0.19041.0 -r win-x64
       - name: Publish self-contained Windows app
         shell: pwsh
         run: |
