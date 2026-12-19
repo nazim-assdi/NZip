@@ -412,7 +412,7 @@ export async function openArchiveFile(
       );
     default:
       throw new UnsupportedArchiveError(
-        `"${fileName}" does not appear to be a supported archive. Folio opens RAR, ZIP, TAR, TAR.GZ, and GZIP files.`
+        `"${fileName}" does not appear to be a supported archive. NZip opens RAR, ZIP, TAR, TAR.GZ, and GZIP files.`
       );
   }
 }
