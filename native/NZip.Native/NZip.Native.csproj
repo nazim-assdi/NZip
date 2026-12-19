@@ -10,8 +10,8 @@
     <Nullable>enable</Nullable>
     <ApplicationTitle>NZip</ApplicationTitle>
     <ApplicationId>com.ntech.nzip</ApplicationId>
-    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>2.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <WindowsPackageType>None</WindowsPackageType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
