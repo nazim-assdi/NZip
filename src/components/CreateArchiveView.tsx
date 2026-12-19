@@ -262,7 +262,7 @@ export function CreateArchiveView({
               value={archiveName}
               onChange={(e) => setArchiveName(e.target.value)}
               placeholder="Project_Files"
-              className="mt-1.5 h-9 w-full rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-3 text-sm text-[#111827] focus:border-[#1E3A5F] focus:outline-none dark:border-[#334155] dark:bg-[#0C1017] dark:text-[#F3F4F6] dark:focus:border-[#60A5FA]"
+              className="mt-1.5 h-9 w-full rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-3 text-sm text-[#111827] focus:border-[#315FE8] focus:outline-none dark:border-[#334155] dark:bg-[#0C1017] dark:text-[#F3F4F6] dark:focus:border-[#83A0FF]"
             />
             <p className="mt-1 truncate font-mono text-[11px] text-[#525B6B] dark:text-[#9CA6B5]">
               Output: {normalizedOutputName}
@@ -283,7 +283,7 @@ export function CreateArchiveView({
                     onClick={() => setCompression(opt.id)}
                     className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-left transition-colors ${
                       selected
-                        ? 'border-[#1E3A5F] bg-[#F2F5F9] text-[#111827] dark:border-[#60A5FA] dark:bg-[#182231] dark:text-[#F3F4F6]'
+                        ? 'border-[#315FE8] bg-[#F2F5F9] text-[#111827] dark:border-[#83A0FF] dark:bg-[#182231] dark:text-[#F3F4F6]'
                         : 'border-[#E4E7EC] text-[#525B6B] hover:bg-[#F8F9FB] dark:border-[#222B38] dark:text-[#9CA6B5] dark:hover:bg-[#18202C]'
                     }`}
                   >
@@ -318,7 +318,7 @@ export function CreateArchiveView({
               </div>
               <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E4E7EC] dark:bg-[#222B38]">
                 <div
-                  className="h-full rounded-full bg-[#1E3A5F] transition-[width] duration-150 dark:bg-[#60A5FA]"
+                  className="h-full rounded-full bg-[#315FE8] transition-[width] duration-150 dark:bg-[#83A0FF]"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -329,7 +329,7 @@ export function CreateArchiveView({
             type="button"
             onClick={handleBuild}
             disabled={queuedFiles.length === 0 || isBuilding}
-            className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#1E3A5F] px-4 text-sm font-medium text-white transition-colors hover:bg-[#162C49] disabled:opacity-50 dark:bg-[#254A78] dark:hover:bg-[#2D5990]"
+            className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#315FE8] px-4 text-sm font-medium text-white transition-colors hover:bg-[#244FCB] disabled:opacity-50 dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             {isBuilding ? 'Creating ZIP...' : 'Create ZIP archive'}
