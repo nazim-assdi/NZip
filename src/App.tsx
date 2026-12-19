@@ -452,7 +452,7 @@ export default function App() {
       {/* Subtle Footer */}
       <footer className="mt-8 border-t border-[#E4E7EC] dark:border-[#222B38]">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[#525B6B] sm:flex-row sm:px-6 lg:px-8 dark:text-[#9CA6B5]">
-          <span className="font-semibold tracking-[0.12em]">NZIP</span>
+          <span className="font-semibold tracking-[0.12em]">NZIP · N TECH</span>
           <span>Local archive processing. Your files stay on your device.</span>
         </div>
       </footer>
