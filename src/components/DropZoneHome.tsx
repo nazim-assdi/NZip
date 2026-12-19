@@ -119,7 +119,7 @@ export function DropZoneHome({
         </div>
         <div className="flex items-start gap-3 rounded-2xl border border-[#E5EAF1] bg-white px-4 py-4 dark:border-[#27384C] dark:bg-[#121D2B]">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF3FF] text-[#315FE8] dark:bg-[#243653] dark:text-[#AFC2FF]"><ShieldCheck className="h-4 w-4" /></span>
-          <div><h3 className="text-xs font-semibold text-[#26364D] dark:text-[#E7EDF7]">Private processing</h3><p className="mt-1 text-[11px] leading-5 text-[#8390A3] dark:text-[#99A9BE]">Archive contents stay on your device.</p></div>
+          <div><h3 className="text-xs font-semibold text-[#26364D] dark:text-[#E7EDF7]">Offline-ready workspace</h3><p className="mt-1 text-[11px] leading-5 text-[#8390A3] dark:text-[#99A9BE]">After the first load, NZip caches its app and decoder for offline use.</p></div>
         </div>
         <div className="flex items-start gap-3 rounded-2xl border border-[#E5EAF1] bg-white px-4 py-4 dark:border-[#27384C] dark:bg-[#121D2B]">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF3FF] text-[#315FE8] dark:bg-[#243653] dark:text-[#AFC2FF]"><FolderOpen className="h-4 w-4" /></span>
