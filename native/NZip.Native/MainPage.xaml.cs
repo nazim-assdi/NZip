@@ -118,7 +118,7 @@ public partial class MainPage : ContentPage
         try
         {
             SetBusy(true, "Testing data and available checksums…");
-            var progress = new Progress<(int Percent, string Label)>(value =>
+            IProgress<(int Percent, string Label)> progress = new Progress<(int Percent, string Label)>(value =>
                 MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
             await Task.Run(() => _archiveService.Test(_archivePath, _archivePassword,
                 (percent, label) => progress.Report((percent, label))));
@@ -182,7 +182,7 @@ public partial class MainPage : ContentPage
             }
 
             outputPath = Path.Combine(FileSystem.CacheDirectory, $"{Guid.NewGuid():N}_{Path.GetFileName(outputName)}");
-            var progress = new Progress<(int Percent, string Label)>(value =>
+            IProgress<(int Percent, string Label)> progress = new Progress<(int Percent, string Label)>(value =>
                 MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
             await Task.Run(() => _archiveService.CreateArchive(localFiles, outputPath, sevenZip,
                 (percent, label) => progress.Report((percent, label))));
