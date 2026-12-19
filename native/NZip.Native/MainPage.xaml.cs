@@ -22,6 +22,107 @@ public partial class MainPage : ContentPage
         EntriesView.ItemsSource = _visibleItems;
     }
 
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+#if WINDOWS
+        var externalPath = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists);
+        if (!string.IsNullOrWhiteSpace(externalPath) &&
+            !string.Equals(externalPath, _lastExternalArchivePath, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastExternalArchivePath = externalPath;
+            await OpenArchivePathAsync(externalPath, Path.GetFileName(externalPath));
+        }
+#endif
+#if ANDROID
+        var pendingUri = MainActivity.TakePendingArchiveUri();
+        if (pendingUri is not null) await OpenArchiveUriAsync(pendingUri);
+#endif
+    }
+
+    private string? _lastExternalArchivePath;
+
+    private async Task OpenArchivePathAsync(string localPath, string displayName)
+    {
+        if (_busy || !File.Exists(localPath)) return;
+        try
+        {
+            SetBusy(true, $"Opening {displayName}…");
+            string? password = null;
+            try
+            {
+                LoadArchive(localPath, null);
+            }
+            catch (Exception firstError) when (LooksLikePasswordProblem(firstError))
+            {
+                SetBusy(false, "Password required.");
+                var entered = await DisplayPromptAsync("Password required",
+                    "Enter the archive password. It stays on this device.",
+                    "Unlock", "Cancel", placeholder: "Archive password", maxLength: 256,
+                    keyboard: Keyboard.Text);
+                if (string.IsNullOrEmpty(entered))
+                {
+                    SetBusy(false, "Password entry cancelled.");
+                    return;
+                }
+                password = entered;
+                SetBusy(true, "Unlocking archive…");
+                LoadArchive(localPath, password);
+            }
+
+            _archivePath = localPath;
+            _archivePassword = password;
+            var format = GetFormat(displayName);
+            ArchiveFormatLabel.Text = format;
+            ArchiveFormatLabel.TextColor = Color.FromArgb("#8DAEFF");
+            var files = _allItems.Where(item => !item.IsDirectory).ToList();
+            var size = files.Sum(item => item.Size);
+            ArchiveSummaryLabel.Text = $"{files.Count} files · {ArchiveItem.FormatSize(size)}";
+            EntriesView.SelectedItems.Clear();
+            ApplyFilter(SearchEntry.Text);
+            SetBusy(false, $"Opened {displayName}");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not open archive.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+
+#if ANDROID
+    public async Task OpenArchiveUriAsync(Android.Net.Uri uri)
+    {
+        try
+        {
+            var resolver = Android.App.Application.Context.ContentResolver
+                ?? throw new InvalidOperationException("Android file access is unavailable.");
+            var displayName = uri.LastPathSegment ?? "archive.zip";
+            using (var cursor = resolver.Query(uri, null, null, null, null))
+            {
+                if (cursor is not null && cursor.MoveToFirst())
+                {
+                    var column = cursor.GetColumnIndex(Android.Provider.OpenableColumns.DisplayName);
+                    if (column >= 0) displayName = cursor.GetString(column) ?? displayName;
+                }
+            }
+
+            displayName = Path.GetFileName(displayName);
+            var localPath = Path.Combine(FileSystem.CacheDirectory, $"{Guid.NewGuid():N}_{displayName}");
+            await using (var input = resolver.OpenInputStream(uri)
+                ?? throw new InvalidOperationException("Could not read the selected archive."))
+            await using (var output = File.Create(localPath))
+                await input.CopyToAsync(output);
+
+            await OpenArchivePathAsync(localPath, displayName);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not open the selected file.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+#endif
+
     private async void OnOpenClicked(object sender, EventArgs e)
     {
         if (_busy) return;
@@ -29,26 +130,8 @@ public partial class MainPage : ContentPage
         {
             var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Open archive" });
             if (picked is null) return;
-            SetBusy(true, "Opening archive…");
             var localPath = await CopyPickedFileToCacheAsync(picked);
-            string? password = null;
-            try { LoadArchive(localPath, null); }
-            catch (Exception firstError) when (LooksLikePasswordProblem(firstError))
-            {
-                var entered = await DisplayPromptAsync("Password required",
-                    "Enter the archive password. It stays on this device.",
-                    "Unlock", "Cancel", placeholder: "Archive password", maxLength: 256, keyboard: Keyboard.Text);
-                if (string.IsNullOrEmpty(entered)) { SetBusy(false, "Password entry cancelled."); return; }
-                password = entered;
-                LoadArchive(localPath, password);
-            }
-            _archivePath = localPath;
-            _archivePassword = password;
-            ArchiveFormatLabel.Text = GetFormat(picked.FileName);
-            ArchiveFormatLabel.TextColor = Color.FromArgb("#8DAEFF");
-            var size = _allItems.Where(item => !item.IsDirectory).Sum(item => item.Size);
-            ArchiveSummaryLabel.Text = $"{_allItems.Count(item => !item.IsDirectory)} files · {ArchiveItem.FormatSize(size)}";
-            SetBusy(false, $"Opened {picked.FileName}");
+            await OpenArchivePathAsync(localPath, picked.FileName);
         }
         catch (Exception ex)
         {
