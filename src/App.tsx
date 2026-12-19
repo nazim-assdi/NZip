@@ -369,7 +369,7 @@ export default function App() {
         activeSection={activeSection}
         onSelectSection={setActiveSection}
         onPrimaryAction={handleTopBarPrimaryAction}
-        primaryActionLabel={activeSection === 'create' ? 'Add Files' : 'Open File'}
+        primaryActionLabel={activeSection === 'create' ? 'Add files' : 'Open archive'}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         hasOpenArchive={Boolean(archive)}
@@ -404,7 +404,7 @@ export default function App() {
             {typeof notice.progress === 'number' && (
               <div className="h-1 w-full overflow-hidden rounded-full bg-[#E4E7EC] dark:bg-[#222B38]">
                 <div
-                  className="h-full rounded-full bg-[#1E3A5F] transition-[width] duration-150 dark:bg-[#60A5FA]"
+                  className="h-full rounded-full bg-[#315FE8] transition-[width] duration-150 dark:bg-[#83A0FF]"
                   style={{ width: `${notice.progress}%` }}
                 />
               </div>
@@ -477,10 +477,10 @@ export default function App() {
       {isDraggingOver && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#1E3A5F]/10 p-6 backdrop-blur-[2px]"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#315FE8]/10 p-6 backdrop-blur-[2px]"
         >
-          <div className="flex flex-col items-center rounded-xl border-2 border-dashed border-[#1E3A5F] bg-[#FFFFFF] px-10 py-8 text-center shadow-lg dark:border-[#60A5FA] dark:bg-[#131922]">
-            <FolderOpen className="h-8 w-8 text-[#1E3A5F] dark:text-[#60A5FA]" />
+          <div className="flex flex-col items-center rounded-xl border-2 border-dashed border-[#315FE8] bg-[#FFFFFF] px-10 py-8 text-center shadow-lg dark:border-[#83A0FF] dark:bg-[#131922]">
+            <FolderOpen className="h-8 w-8 text-[#315FE8] dark:text-[#83A0FF]" />
             <p className="mt-3 text-base font-semibold text-[#111827] dark:text-[#F3F4F6]">
               {activeSection === 'create'
                 ? 'Drop files to add to your archive'
