@@ -270,7 +270,7 @@ export function ArchiveBrowser({
             type="button"
             onClick={onExtractAll}
             disabled={isBusy || archive.fileCount === 0}
-            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md bg-[#1E3A5F] px-4 text-sm font-medium text-white transition-colors hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap shrink-0 dark:bg-[#254A78] dark:hover:bg-[#2D5990]"
+            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md bg-[#315FE8] px-4 text-sm font-medium text-white transition-colors hover:bg-[#244FCB] disabled:opacity-50 whitespace-nowrap shrink-0 dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Extract All
@@ -353,7 +353,7 @@ export function ArchiveBrowser({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Filter files..."
                       aria-label="Filter files inside archive"
-                      className="h-8 w-full rounded-md border border-[#E4E7EC] bg-[#F8F9FB] pl-8 pr-7 text-xs text-[#111827] placeholder:text-[#64748B] focus:border-[#1E3A5F] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#2A3546] dark:bg-[#0C1017] dark:text-[#F3F4F6] dark:focus:border-[#60A5FA]"
+                      className="h-8 w-full rounded-md border border-[#E4E7EC] bg-[#F8F9FB] pl-8 pr-7 text-xs text-[#111827] placeholder:text-[#64748B] focus:border-[#315FE8] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#2A3546] dark:bg-[#0C1017] dark:text-[#F3F4F6] dark:focus:border-[#83A0FF]"
                     />
                     {searchQuery && (
                       <button
@@ -409,7 +409,7 @@ export function ArchiveBrowser({
                       onClick={() => setCategoryFilter(opt.id)}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[#1E3A5F] text-white dark:bg-[#254A78]'
+                          ? 'bg-[#315FE8] text-white dark:bg-[#315FE8]'
                           : 'text-[#525B6B] hover:bg-[#F2F4F7] hover:text-[#111827] dark:text-[#9CA6B5] dark:hover:bg-[#1C2432] dark:hover:text-[#F3F4F6]'
                       }`}
                     >
@@ -441,7 +441,7 @@ export function ArchiveBrowser({
                     type="button"
                     onClick={() => onExtractSelected(selectedEntries)}
                     disabled={isBusy}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3 py-1.5 font-medium text-white transition-colors hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap dark:bg-[#254A78] dark:hover:bg-[#2D5990]"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#315FE8] px-3 py-1.5 font-medium text-white transition-colors hover:bg-[#244FCB] disabled:opacity-50 whitespace-nowrap dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                     Extract Selected
@@ -461,7 +461,7 @@ export function ArchiveBrowser({
                         checked={allVisibleSelected}
                         onChange={handleToggleAllVisible}
                         aria-label="Select all visible items"
-                        className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1E3A5F]"
+                        className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#315FE8]"
                       />
                     </th>
                     <th className="py-2.5 pr-3">
@@ -560,7 +560,7 @@ export function ArchiveBrowser({
                               checked={isChecked}
                               onChange={() => handleToggleRowCheck(row.path)}
                               aria-label={`Select ${row.name}`}
-                              className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1E3A5F]"
+                              className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#315FE8]"
                             />
                           </td>
 
