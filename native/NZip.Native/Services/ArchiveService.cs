@@ -4,6 +4,9 @@ using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 using SharpCompress.Writers;
+using SharpCompress.Writers.SevenZip;
+using SharpCompress.Writers.Zip;
+using SharpCompress.Compressors.LZMA;
 
 namespace NZip.Native.Services;
 
@@ -143,7 +146,7 @@ public sealed class ArchiveService
     }
 
     public void CreateArchive(IReadOnlyList<string> sourceFiles, string outputPath, bool sevenZip,
-        string? password, Action<int, string>? progress, CancellationToken token = default)
+        Action<int, string>? progress, CancellationToken token = default)
     {
         var files = sourceFiles.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count == 0) throw new InvalidOperationException("Select at least one file.");
@@ -164,8 +167,7 @@ public sealed class ArchiveService
             var options = new ZipWriterOptions(CompressionType.Deflate)
             {
                 CompressionLevel = 6,
-                UseZip64 = true,
-                Password = string.IsNullOrWhiteSpace(password) ? null : password
+                UseZip64 = true
             };
             writer = WriterFactory.OpenWriter(output, ArchiveType.Zip, options);
         }
