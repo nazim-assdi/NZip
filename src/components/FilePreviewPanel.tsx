@@ -515,7 +515,7 @@ export function FilePreviewPanel({
               <button
                 type="button"
                 onClick={() => handleCopy(sha256, 'hash')}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E3A5F] hover:underline dark:text-[#60A5FA]"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#315FE8] hover:underline dark:text-[#83A0FF]"
               >
                 {copiedKey === 'hash' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                 {copiedKey === 'hash' ? 'Copied' : 'Copy'}
@@ -533,7 +533,7 @@ export function FilePreviewPanel({
         <button
           type="button"
           onClick={() => onDownloadEntry(entry)}
-          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-md bg-[#1E3A5F] px-4 text-sm font-medium text-white transition-colors hover:bg-[#162C49] whitespace-nowrap dark:bg-[#254A78] dark:hover:bg-[#2D5990]"
+          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-md bg-[#315FE8] px-4 text-sm font-medium text-white transition-colors hover:bg-[#244FCB] whitespace-nowrap dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           Download File
