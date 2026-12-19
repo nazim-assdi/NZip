@@ -1,5 +1,5 @@
 #define MyAppName "NZip"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #ifndef SourceDir
   #define SourceDir "publish"
 #endif
@@ -23,12 +23,47 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
+SetupLogging=yes
+
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
+Name: "archiveassoc"; Description: "Register NZip for ZIP, RAR, 7Z, TAR and compressed archive files"; GroupDescription: "File associations:"; Flags: checkedonce
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
 [Icons]
 Name: "{group}\NZip"; Filename: "{app}\NZip.Native.exe"
 Name: "{autodesktop}\NZip"; Filename: "{app}\NZip.Native.exe"; Tasks: desktopicon
+
+[Registry]
+; Register a native Windows file handler. Windows still asks the user to confirm
+; the default app in Settings; this makes NZip available in Open with / Default apps.
+Root: HKCU; Subkey: "Software\Classes\NZip.Archive"; ValueType: string; ValueName: ""; ValueData: "NZip Archive"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\NZip.Archive\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\NZip.Archive\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" ""%1"""; Tasks: archiveassoc
+
+Root: HKCU; Subkey: "Software\Classes\.zip\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.rar\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.7z\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.tar\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.gz\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.tgz\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.bz2\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.xz\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Native archive manager by N Tech"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".zip"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".rar"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".7z"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tar"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".gz"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tgz"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".bz2"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xz"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "NZip"; ValueData: "Software\NTech\NZip\Capabilities"; Flags: uninsdeletevalue; Tasks: archiveassoc
+
 [Run]
 Filename: "{app}\NZip.Native.exe"; Description: "Launch NZip"; Flags: postinstall nowait skipifsilent
