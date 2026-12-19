@@ -48,7 +48,7 @@ export function PasswordModal({
       <div className="w-full max-w-md rounded-xl border border-[#E4E7EC] bg-[#FFFFFF] p-6 shadow-xl dark:border-[#2A3546] dark:bg-[#131922]">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] text-[#1E3A5F] dark:border-[#222B38] dark:bg-[#0C1017] dark:text-[#60A5FA]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] text-[#315FE8] dark:border-[#222B38] dark:bg-[#0C1017] dark:text-[#83A0FF]">
               <Lock className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -94,7 +94,7 @@ export function PasswordModal({
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
               autoComplete="off"
-              className="h-10 w-full rounded-md border border-[#CBD5E1] bg-[#FFFFFF] pl-3 pr-10 text-sm text-[#111827] placeholder:text-[#94A3B8] focus:border-[#1E3A5F] focus:outline-none dark:border-[#334155] dark:bg-[#0C1017] dark:text-[#F3F4F6] dark:focus:border-[#60A5FA]"
+              className="h-10 w-full rounded-md border border-[#CBD5E1] bg-[#FFFFFF] pl-3 pr-10 text-sm text-[#111827] placeholder:text-[#94A3B8] focus:border-[#315FE8] focus:outline-none dark:border-[#334155] dark:bg-[#0C1017] dark:text-[#F3F4F6] dark:focus:border-[#83A0FF]"
             />
             <button
               type="button"
@@ -123,7 +123,7 @@ export function PasswordModal({
             <button
               type="submit"
               disabled={!password.trim() || isSubmitting}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-[#1E3A5F] px-4 text-sm font-medium text-white transition-colors hover:bg-[#162C49] disabled:opacity-50 dark:bg-[#254A78] dark:hover:bg-[#2D5990]"
+              className="inline-flex h-9 items-center justify-center rounded-md bg-[#315FE8] px-4 text-sm font-medium text-white transition-colors hover:bg-[#244FCB] disabled:opacity-50 dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
             >
               {isSubmitting ? 'Unlocking...' : 'Unlock Archive'}
             </button>
