@@ -273,7 +273,7 @@ export function ArchiveBrowser({
             className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md bg-[#315FE8] px-4 text-sm font-medium text-white transition-colors hover:bg-[#244FCB] disabled:opacity-50 whitespace-nowrap shrink-0 dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            Extract All
+            Extract All as ZIP
           </button>
 
           <button
@@ -444,7 +444,7 @@ export function ArchiveBrowser({
                     className="inline-flex items-center gap-1.5 rounded-md bg-[#315FE8] px-3 py-1.5 font-medium text-white transition-colors hover:bg-[#244FCB] disabled:opacity-50 whitespace-nowrap dark:bg-[#315FE8] dark:hover:bg-[#244FCB]"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    Extract Selected
+                    Extract Selected as ZIP
                   </button>
                 </div>
               </div>
