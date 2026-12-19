@@ -10,7 +10,7 @@ The shipping application is a .NET MAUI 11 application using native WinUI 3 cont
 - Browse archive entries, sizes, timestamps and encryption state.
 - Extract all or selected entries to a user-selected folder.
 - Test archive contents by decompressing entries and checking available checksums.
-- Create ZIP archives, including optional AES-encrypted ZIP files.
+- Create standard ZIP archives.
 - Create 7Z archives using LZMA2 compression.
 - Preview small text files.
 - Keep archive processing on the local device. NZip does not upload files.
