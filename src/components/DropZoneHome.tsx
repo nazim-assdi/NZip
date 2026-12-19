@@ -149,7 +149,7 @@ export function DropZoneHome({
                   </div>
                 </div>
                 <button type="button" onClick={onBrowseFile} aria-label={`Select file to reopen ${item.fileName}`} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#315FE8] transition-colors hover:bg-[#EEF3FF] dark:text-[#9DB5FF] dark:hover:bg-[#243653]">
-                  Open <ArrowUpRight className="h-3 w-3" />
+                  Choose again <ArrowUpRight className="h-3 w-3" />
                 </button>
               </li>
             ))}
