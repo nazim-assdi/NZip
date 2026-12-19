@@ -292,7 +292,7 @@ export default function App() {
         const outName = getSuggestedZipName(archive.fileName, suffix);
         triggerDownloadBlob(blob, outName);
         showTransientNotice(
-          { tone: 'success', message: `Created ${outName} with ${fileCount} ${fileCount === 1 ? 'file' : 'files'}.` },
+          { tone: 'success', message: `Created ${outName} (${fileCount} ${fileCount === 1 ? 'file' : 'files'}, ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}).` },
           4500
         );
       } catch (err) {
