@@ -1,6 +1,6 @@
 {
-  "name": "Folio",
-  "description": "A fast, simple, and formal archive manager to open, inspect, preview, and extract RAR, ZIP, TAR, and GZIP archives locally in your browser.",
+  "name": "NZip",
+  "description": "A focused, privacy-first archive manager to open, browse, preview, create ZIP files and extract archives locally.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }
