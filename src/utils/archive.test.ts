@@ -18,7 +18,7 @@ import {
   parseDelimitedText,
   sortBrowserRows,
 } from './formatters';
-import { detectArchiveFormat } from './archiveFormats';
+import { detectArchiveFormat, isSupportedExtension } from './archiveFormats';
 import { parseTarBuffer } from './tarParser';
 import type { ArchiveEntry } from '../types/archive';
 
@@ -211,4 +211,14 @@ test('parseTarBuffer decodes nested files, directories, and exact content slices
 
   assert.equal(entries[2].path, 'evil.txt');
   assert.equal(new TextDecoder().decode(entries[2].cachedBytes), 'Sanitized safely');
+});
+
+
+test('supported archive extensions match formats the application can open', () => {
+  assert.equal(isSupportedExtension('backup.rar'), true);
+  assert.equal(isSupportedExtension('documents.zip'), true);
+  assert.equal(isSupportedExtension('source.tar.gz'), true);
+  assert.equal(isSupportedExtension('logs.tgz'), true);
+  assert.equal(isSupportedExtension('compressed.gz'), true);
+  assert.equal(isSupportedExtension('unsupported.7z'), false);
 });
