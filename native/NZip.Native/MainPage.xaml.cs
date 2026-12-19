@@ -93,7 +93,7 @@ public partial class MainPage : ContentPage
                 return;
             }
             SetBusy(true, useSelection ? "Extracting selected items…" : "Extracting archive…");
-            var progress = new Progress<(int Percent, string Label)>(value =>
+            IProgress<(int Percent, string Label)> progress = new Progress<(int Percent, string Label)>(value =>
                 MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
             await Task.Run(() => _archiveService.Extract(_archivePath, folder.Folder.Path,
                 useSelection ? selected : null, _archivePassword,
@@ -155,11 +155,12 @@ public partial class MainPage : ContentPage
         string? outputPath = null;
         try
         {
-            var picked = await FilePicker.Default.PickMultipleAsync(new PickOptions
+            var pickedResults = await FilePicker.Default.PickMultipleAsync(new PickOptions
             {
                 PickerTitle = sevenZip ? "Select files for a 7Z archive" : "Select files for a ZIP archive"
             });
-            if (picked is null || picked.Count == 0) return;
+            var picked = pickedResults?.ToList() ?? [];
+            if (picked.Count == 0) return;
             var extension = sevenZip ? ".7z" : ".zip";
             var suggested = Path.GetFileNameWithoutExtension(picked[0].FileName) + extension;
             var outputName = await DisplayPromptAsync(sevenZip ? "Create 7Z archive" : "Create ZIP archive",
@@ -167,14 +168,6 @@ public partial class MainPage : ContentPage
                 maxLength: 120, keyboard: Keyboard.Text, initialValue: suggested);
             if (string.IsNullOrWhiteSpace(outputName)) return;
             if (!outputName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) outputName += extension;
-
-            string? zipPassword = null;
-            if (!sevenZip && await DisplayAlert("ZIP encryption", "Protect this ZIP with an AES password?", "Set password", "No password"))
-            {
-                zipPassword = await DisplayPromptAsync("ZIP password", "Enter a password.", "Create", "Cancel",
-                    placeholder: "Password", maxLength: 256, keyboard: Keyboard.Text);
-                if (string.IsNullOrWhiteSpace(zipPassword)) return;
-            }
 
             SetBusy(true, sevenZip ? "Creating 7Z archive…" : "Creating ZIP archive…");
             var localFiles = new List<string>();
@@ -191,7 +184,7 @@ public partial class MainPage : ContentPage
             outputPath = Path.Combine(FileSystem.CacheDirectory, $"{Guid.NewGuid():N}_{Path.GetFileName(outputName)}");
             var progress = new Progress<(int Percent, string Label)>(value =>
                 MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
-            await Task.Run(() => _archiveService.CreateArchive(localFiles, outputPath, sevenZip, zipPassword,
+            await Task.Run(() => _archiveService.CreateArchive(localFiles, outputPath, sevenZip,
                 (percent, label) => progress.Report((percent, label))));
 
             await using var output = File.OpenRead(outputPath);
