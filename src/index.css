@@ -9,8 +9,8 @@
   --color-surface: #FFFFFF;
   --color-surface-subtle: #F2F4F7;
   --color-hairline: #E4E7EC;
-  --color-accent: #1E3A5F;
-  --color-accent-hover: #162C49;
+  --color-accent: #315FE8;
+  --color-accent-hover: #244FCB;
 }
 
 @layer base {
@@ -30,12 +30,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid #1E3A5F;
+    outline: 2px solid #315FE8;
     outline-offset: 2px;
   }
 
   .dark :focus-visible {
-    outline-color: #60A5FA;
+    outline-color: #83A0FF;
   }
 }
 
