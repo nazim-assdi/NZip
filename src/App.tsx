@@ -10,10 +10,12 @@ import {
 } from './types/archive';
 import {
   exportEntriesAsZip,
+  extractEntriesToFolder,
   getSuggestedZipName,
   openArchiveFile,
   triggerDownloadBlob,
   triggerDownloadBytes,
+  supportsFolderExtraction,
 } from './utils/archiveEngine';
 import { buildSampleArchive } from './utils/sampleArchive';
 import {
@@ -120,7 +122,7 @@ export default function App() {
           setOpenError(
             err instanceof Error
               ? err.message
-              : 'Could not open this file. Please ensure it is a valid RAR, ZIP, TAR, or GZIP archive.'
+              : 'Could not open this file. Please ensure it is a valid RAR, ZIP, TAR, TAR.GZ, or GZIP archive.'
           );
         }
       } finally {
@@ -275,23 +277,42 @@ export default function App() {
 
   const handleExtractBundle = useCallback(
     async (entries: ArchiveEntry[], suffix?: string) => {
-      if (!archive) return;
+      if (!archive || entries.length === 0) return;
       setIsBusy(true);
-      showTransientNotice({ tone: 'info', message: 'Preparing ZIP package...', progress: 5 }, 0);
+
       try {
-        const blob = await exportEntriesAsZip(archive, entries, (percent, label) => {
-          setNotice({ tone: 'info', message: label, progress: percent });
-        });
-        const outName = getSuggestedZipName(archive.fileName, suffix);
-        triggerDownloadBlob(blob, outName);
-        showTransientNotice(
-          { tone: 'success', message: `Extracted ${entries.filter((e) => !e.isDirectory).length} files to ${outName}` },
-          4000
-        );
+        const fileCount = entries.filter((entry) => !entry.isDirectory).length;
+        if (fileCount === 0) {
+          throw new Error('No files selected to extract.');
+        }
+
+        if (supportsFolderExtraction()) {
+          showTransientNotice({ tone: 'info', message: 'Choose a destination folder…', progress: 0 }, 0);
+          await extractEntriesToFolder(archive, entries, (percent, label) => {
+            setNotice({ tone: 'info', message: label, progress: percent });
+          });
+          showTransientNotice(
+            { tone: 'success', message: `Extracted ${fileCount} ${fileCount === 1 ? 'file' : 'files'} to the selected folder.` },
+            4200
+          );
+        } else {
+          showTransientNotice({ tone: 'info', message: 'Preparing ZIP fallback…', progress: 5 }, 0);
+          const blob = await exportEntriesAsZip(archive, entries, (percent, label) => {
+            setNotice({ tone: 'info', message: label, progress: percent });
+          });
+          const outName = getSuggestedZipName(archive.fileName, suffix);
+          triggerDownloadBlob(blob, outName);
+          showTransientNotice(
+            { tone: 'info', message: `Folder access is unavailable in this browser. Downloaded ${outName} instead.` },
+            5200
+          );
+        }
       } catch (err) {
         if (err instanceof PasswordRequiredError) {
           setNotice(null);
           handleRequestPassword();
+        } else if (err instanceof DOMException && err.name === 'AbortError') {
+          showTransientNotice({ tone: 'info', message: 'Extraction cancelled.' });
         } else {
           showTransientNotice({
             tone: 'error',
@@ -333,7 +354,7 @@ export default function App() {
         type="file"
         tabIndex={-1}
         aria-hidden="true"
-        accept=".rar,.zip,.tar,.gz,.tgz,.tar.gz,.cbz,.jar,.epub,.7z"
+        accept=".rar,.zip,.tar,.gz,.tgz,.tar.gz,.cbz,.jar,.epub"
         className="sr-only"
         onChange={(e) => {
           const picked = e.target.files?.[0];
@@ -431,8 +452,8 @@ export default function App() {
       {/* Subtle Footer */}
       <footer className="mt-8 border-t border-[#E4E7EC] dark:border-[#222B38]">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[#525B6B] sm:flex-row sm:px-6 lg:px-8 dark:text-[#9CA6B5]">
-          <span>Folio Archive Manager</span>
-          <span>All archive inspection and extraction runs locally inside your browser.</span>
+          <span className="font-semibold tracking-[0.12em]">NZIP</span>
+          <span>Local archive processing. Your files stay on your device.</span>
         </div>
       </footer>
 
