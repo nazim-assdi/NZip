@@ -19,15 +19,15 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Install MAUI workload
-        run: dotnet workload install maui
+        run: dotnet workload install maui-windows
       - name: Restore
-        run: dotnet restore native/NZip.Native/NZip.Native.csproj
+        run: dotnet restore native/NZip.Native/NZip.Native.csproj -p:TargetFramework=net11.0-windows10.0.19041.0
       - name: Publish self-contained Windows app
         shell: pwsh
         run: |
           $publish = Join-Path $env:GITHUB_WORKSPACE "artifacts/windows/publish"
           New-Item -ItemType Directory -Force -Path $publish | Out-Null
-          dotnet publish native/NZip.Native/NZip.Native.csproj -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o $publish
+          dotnet publish native/NZip.Native/NZip.Native.csproj -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o $publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
