@@ -148,7 +148,7 @@
 
         <Border Grid.Row="5" BackgroundColor="#111D2E" Stroke="#2A3B56" StrokeThickness="1"
             StrokeShape="RoundRectangle 12" Padding="13,10">
-            <Grid RowDefinitions="Auto,Auto" RowSpacing="7">
+            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
                 <Grid ColumnDefinitions="*,Auto">
                     <Label x:Name="StatusLabel" Text="Ready · Archive operations run locally."
                         FontSize="10" TextColor="#B4C4D9" VerticalOptions="Center" />
@@ -157,6 +157,8 @@
                 </Grid>
                 <ProgressBar Grid.Row="1" x:Name="TaskProgress" Progress="0" ProgressColor="#638BFF"
                     BackgroundColor="#293A52" HeightRequest="4" IsVisible="False" />
+                <Label Grid.Row="2" Text="N TECH  ·  LOCAL ARCHIVE ENGINE" FontSize="8" CharacterSpacing="1.4"
+                    TextColor="#657C99" HorizontalTextAlignment="End" />
             </Grid>
         </Border>
     </Grid>
