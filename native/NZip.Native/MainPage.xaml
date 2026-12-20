@@ -111,6 +111,10 @@
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="models:ArchiveItem">
                             <Grid Padding="12,9" ColumnDefinitions="36,*" ColumnSpacing="9">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer NumberOfTapsRequired="2"
+                                        Tapped="OnEntryDoubleTapped" />
+                                </Grid.GestureRecognizers>
                                 <Label Text="{Binding Icon}" FontSize="19" VerticalOptions="Center"
                                     HorizontalTextAlignment="Center" />
                                 <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
@@ -123,8 +127,10 @@
                                 <!-- Native MAUI context flyout: right-click on Windows -->
                                 <FlyoutBase.ContextFlyout>
                                     <MenuFlyout>
-                                        <MenuFlyoutItem Text="Open / Preview" CommandParameter="{Binding .}"
+                                        <MenuFlyoutItem Text="Open with device app" CommandParameter="{Binding .}"
                                             Clicked="OnContextOpenClicked" />
+                                        <MenuFlyoutItem Text="Preview in NZip" CommandParameter="{Binding .}"
+                                            Clicked="OnContextPreviewClicked" />
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Extract this item only…" CommandParameter="{Binding .}"
                                             Clicked="OnContextExtractToClicked" />
