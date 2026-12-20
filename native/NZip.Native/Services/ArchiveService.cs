@@ -146,7 +146,8 @@ public sealed class ArchiveService
     }
 
     public void CreateArchive(IReadOnlyList<string> sourceFiles, string outputPath, bool sevenZip,
-        Action<int, string>? progress, CancellationToken token = default)
+        Action<int, string>? progress, string? baseDirectory = null, string? password = null,
+        CancellationToken token = default)
     {
         var files = sourceFiles.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count == 0) throw new InvalidOperationException("Select at least one file.");
@@ -158,12 +159,17 @@ public sealed class ArchiveService
             var options = new SevenZipWriterOptions(CompressionType.LZMA2)
             {
                 CompressHeader = true,
-                LzmaProperties = new LzmaEncoderProperties()
+                LzmaProperties = new LzmaEncoderProperties(),
+                Password = string.IsNullOrWhiteSpace(password) ? null : password,
+                EncryptHeader = !string.IsNullOrWhiteSpace(password)
             };
             writer = WriterFactory.OpenWriter(output, ArchiveType.SevenZip, options);
         }
         else
         {
+            if (!string.IsNullOrWhiteSpace(password))
+                throw new NotSupportedException("Password-protected ZIP creation is not enabled. Use locked 7Z (AES-256).");
+
             var options = new ZipWriterOptions(CompressionType.Deflate)
             {
                 CompressionLevel = 6,
@@ -179,7 +185,13 @@ public sealed class ArchiveService
                 token.ThrowIfCancellationRequested();
                 var path = files[index];
                 using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, FileOptions.SequentialScan);
-                writer.Write(Path.GetFileName(path), source, File.GetLastWriteTimeUtc(path));
+                var entryName = string.IsNullOrWhiteSpace(baseDirectory)
+                    ? Path.GetFileName(path)
+                    : Path.GetRelativePath(baseDirectory, path);
+                entryName = entryName.Replace('\\', '/').TrimStart('/');
+                if (entryName.Split('/').Any(segment => segment is "." or ".." || segment.Contains(':')))
+                    throw new InvalidDataException("The selected files contain an unsafe relative path.");
+                writer.Write(entryName, source, File.GetLastWriteTimeUtc(path));
                 progress?.Invoke((int)Math.Round((index + 1) * 100d / files.Count), Path.GetFileName(path));
             }
         }
