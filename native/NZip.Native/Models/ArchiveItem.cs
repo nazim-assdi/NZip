@@ -15,6 +15,7 @@ public sealed class ArchiveItem
     public bool IsEncrypted { get; init; }
     public DateTime? Modified { get; init; }
     public string SizeText => IsDirectory ? "—" : FormatSize(Size);
+    public string MetaText => IsDirectory ? $"Folder · {RelativePath}" : $"{SizeText} · {TypeText}{(IsEncrypted ? " · Locked" : string.Empty)}";
 
     public static string FormatSize(long bytes)
     {
