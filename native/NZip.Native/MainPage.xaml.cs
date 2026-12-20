@@ -45,6 +45,24 @@ public partial class MainPage : ContentPage
             }
         }
 
+        var fileCommand = Array.FindIndex(args, item =>
+            string.Equals(item, "--compress-file", StringComparison.OrdinalIgnoreCase));
+        if (fileCommand >= 0 && fileCommand + 1 < args.Length)
+        {
+            var filePath = args[fileCommand + 1];
+            if (File.Exists(filePath))
+            {
+                var fileFormatIndex = Array.FindIndex(args, item =>
+                    string.Equals(item, "--format", StringComparison.OrdinalIgnoreCase));
+                var fileSevenZip = fileFormatIndex >= 0 && fileFormatIndex + 1 < args.Length &&
+                    string.Equals(args[fileFormatIndex + 1], "7z", StringComparison.OrdinalIgnoreCase);
+                var fileLocked = args.Any(item =>
+                    string.Equals(item, "--lock", StringComparison.OrdinalIgnoreCase));
+                await CreateFromFilePathAsync(filePath, fileSevenZip, fileLocked);
+                return;
+            }
+        }
+
         var externalPath = args.FirstOrDefault(File.Exists);
         if (!string.IsNullOrWhiteSpace(externalPath) &&
             !string.Equals(externalPath, _lastExternalArchivePath, StringComparison.OrdinalIgnoreCase))
@@ -464,6 +482,23 @@ public partial class MainPage : ContentPage
         {
             SetBusy(false, "Folder compression failed.");
             await DisplayAlert("Compress folder", ex.Message, "Close");
+        }
+    }
+
+    private async Task CreateFromFilePathAsync(string sourceFile, bool sevenZip, bool locked)
+    {
+        if (!File.Exists(sourceFile)) return;
+        try
+        {
+            var fullPath = Path.GetFullPath(sourceFile);
+            var parent = Path.GetDirectoryName(fullPath);
+            var suggestedName = Path.GetFileNameWithoutExtension(fullPath);
+            await CompressPathsAsync([fullPath], parent, sevenZip, locked, suggestedName);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "File compression failed.");
+            await DisplayAlert("Compress file", ex.Message, "Close");
         }
     }
 
