@@ -777,6 +777,30 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private static Grid CreatePreviewHeader(string title, Button close)
+    {
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitionCollection
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            },
+            ColumnSpacing = 12
+        };
+        header.Add(new Label
+        {
+            Text = title,
+            FontSize = 15,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Color.FromArgb("#F5EADB"),
+            VerticalOptions = LayoutOptions.Center,
+            LineBreakMode = LineBreakMode.TailTruncation
+        }, 0, 0);
+        header.Add(close, 1, 0);
+        return header;
+    }
+
     private async Task ShowImagePreviewAsync(string title, string imagePath)
     {
         var close = new Button
@@ -788,51 +812,32 @@ public partial class MainPage : ContentPage
             WidthRequest = 100,
             HorizontalOptions = LayoutOptions.End
         };
+        var image = new Image
+        {
+            Source = ImageSource.FromFile(imagePath),
+            Aspect = Aspect.Fit,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill
+        };
+        var layout = new Grid
+        {
+            Padding = 14,
+            RowDefinitions = new RowDefinitionCollection
+            {
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star)
+            },
+            RowSpacing = 10
+        };
+        layout.Add(CreatePreviewHeader(title, close), 0, 0);
+        layout.Add(image, 0, 1);
+
         var page = new ContentPage
         {
             Title = title,
             BackgroundColor = Color.FromArgb("#17130F"),
-            Content = new Grid
-            {
-                Padding = 14,
-                RowDefinitions = new RowDefinitionCollection
-                {
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Star)
-                },
-                Children =
-                {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitionCollection
-                        {
-                            new ColumnDefinition(GridLength.Star),
-                            new ColumnDefinition(GridLength.Auto)
-                        },
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = title,
-                                FontSize = 15,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#F5EADB"),
-                                VerticalOptions = LayoutOptions.Center
-                            },
-                            close
-                        }
-                    },
-                    new Image
-                    {
-                        Source = ImageSource.FromFile(imagePath),
-                        Aspect = Aspect.Fit,
-                        HorizontalOptions = LayoutOptions.Fill,
-                        VerticalOptions = LayoutOptions.Fill
-                    }
-                }
-            }
+            Content = layout
         };
-        Grid.SetRow((VisualElement)page.Content.Children[1], 1);
         close.Clicked += async (_, _) => await Navigation.PopModalAsync();
         await Navigation.PushModalAsync(page);
     }
@@ -859,46 +864,25 @@ public partial class MainPage : ContentPage
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Fill
         };
+        var layout = new Grid
+        {
+            Padding = 14,
+            RowDefinitions = new RowDefinitionCollection
+            {
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star)
+            },
+            RowSpacing = 10
+        };
+        layout.Add(CreatePreviewHeader(title, close), 0, 0);
+        layout.Add(editor, 0, 1);
+
         var page = new ContentPage
         {
             Title = title,
             BackgroundColor = Color.FromArgb("#17130F"),
-            Content = new Grid
-            {
-                Padding = 14,
-                RowDefinitions = new RowDefinitionCollection
-                {
-                    new RowDefinition(GridLength.Auto),
-                    new RowDefinition(GridLength.Star)
-                },
-                RowSpacing = 10,
-                Children =
-                {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitionCollection
-                        {
-                            new ColumnDefinition(GridLength.Star),
-                            new ColumnDefinition(GridLength.Auto)
-                        },
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = title,
-                                FontSize = 15,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#F5EADB"),
-                                VerticalOptions = LayoutOptions.Center
-                            },
-                            close
-                        }
-                    },
-                    editor
-                }
-            }
+            Content = layout
         };
-        Grid.SetRow((VisualElement)page.Content.Children[1], 1);
         close.Clicked += async (_, _) => await Navigation.PopModalAsync();
         await Navigation.PushModalAsync(page);
     }
