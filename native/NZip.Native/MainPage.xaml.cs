@@ -289,7 +289,8 @@ public partial class MainPage : ContentPage
     {
         if (_busy) return;
         var action = await DisplayActionSheet("Create archive", "Cancel", null,
-            "Files → ZIP", "Folder → ZIP", "Files → 7Z", "Folder → 7Z", "Folder → Locked 7Z");
+            "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP", "Folder → Locked ZIP",
+            "Files → 7Z", "Folder → 7Z", "Folder → Locked 7Z");
         switch (action)
         {
             case "Files → ZIP":
@@ -297,6 +298,12 @@ public partial class MainPage : ContentPage
                 break;
             case "Folder → ZIP":
                 await CreateFromFolderAsync(sevenZip: false, locked: false);
+                break;
+            case "Files → Locked ZIP":
+                await CreateFromFilesAsync(sevenZip: false, locked: true);
+                break;
+            case "Folder → Locked ZIP":
+                await CreateFromFolderAsync(sevenZip: false, locked: true);
                 break;
             case "Files → 7Z":
                 await CreateFromFilesAsync(sevenZip: true, locked: false);
@@ -402,14 +409,10 @@ public partial class MainPage : ContentPage
         string? password = null;
         if (locked)
         {
-            if (!sevenZip)
-            {
-                await DisplayAlert("NZip", "Password protection uses AES-256 7Z archives.", "Close");
-                return;
-            }
-
-            password = await PromptPasswordAsync("Lock archive",
-                "Choose a password with at least 8 characters. File names will also be encrypted.");
+            var lockMessage = sevenZip
+                ? "Choose a password with at least 8 characters. File names and metadata will also be encrypted."
+                : "Choose a password with at least 8 characters. ZIP file contents use WinZip AES-256; file names remain visible.";
+            password = await PromptPasswordAsync("Lock archive", lockMessage);
             if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
             {
                 await DisplayAlert("NZip", "Use a password with at least 8 characters.", "Close");
@@ -449,7 +452,9 @@ public partial class MainPage : ContentPage
 
         try
         {
-            SetBusy(true, locked ? "Creating AES-256 locked 7Z…" : $"Creating {extension.TrimStart('.').ToUpperInvariant()}…");
+            SetBusy(true, locked
+                ? $"Creating AES-256 locked {extension.TrimStart('.').ToUpperInvariant()}…"
+                : $"Creating {extension.TrimStart('.').ToUpperInvariant()}…");
             var progress = CreateProgress();
             await Task.Run(() => _archiveService.CreateArchive(files, outputPath, sevenZip,
                 (percent, label) => progress.Report((percent, label)), baseDirectory, password));
@@ -567,6 +572,12 @@ public partial class MainPage : ContentPage
     {
         var item = GetContextItem(sender);
         if (item is not null) await CompressArchiveSelectionAsync(item, sevenZip: true, locked: true);
+    }
+
+    private async void OnContextLockZipClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await CompressArchiveSelectionAsync(item, sevenZip: false, locked: true);
     }
 
     private ArchiveItem? GetContextItem(object sender) =>
