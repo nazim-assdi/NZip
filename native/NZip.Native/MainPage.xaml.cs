@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using CommunityToolkit.Maui.Storage;
 using NZip.Native.Models;
@@ -1155,7 +1154,7 @@ public partial class MainPage : ContentPage
         await PreviewItemAsync(item);
     }
 
-    private async Task OpenExternalEntryAsync(ArchiveItem item)
+    private async Task OpenExternalEntryAsync(ArchiveItem item, bool chooseApp = false)
     {
         try
         {
@@ -1163,15 +1162,17 @@ public partial class MainPage : ContentPage
             if (string.IsNullOrWhiteSpace(path)) return;
 
 #if WINDOWS
-            // NZip is an unpackaged WinUI desktop app. ShellExecute is the most
-            // reliable route to the user's Windows file association.
-            Process.Start(new ProcessStartInfo
+            // Use Windows' native file-association launcher. When requested,
+            // show the system Open With picker rather than guessing an app.
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            var launchOptions = new Windows.System.LauncherOptions
             {
-                FileName = path,
-                UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(path)
-                    ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            });
+                DisplayApplicationPicker = chooseApp
+            };
+            var opened = await Windows.System.Launcher.LaunchFileAsync(file, launchOptions);
+            if (!opened)
+                throw new InvalidOperationException(
+                    "Windows could not launch this file type. For executable/script files, Windows may block direct launching from another app.");
 #else
             var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
                 $"Open {item.Name}",
@@ -1180,7 +1181,9 @@ public partial class MainPage : ContentPage
             if (!opened)
                 throw new InvalidOperationException("No installed app can open this file type.");
 #endif
-            SetBusy(false, $"Opened {item.Name} with its associated app.");
+            SetBusy(false, chooseApp
+                ? $"Choose an app for {item.Name}."
+                : $"Opened {item.Name} with its associated app.");
         }
         catch (Exception ex)
         {
@@ -1189,6 +1192,26 @@ public partial class MainPage : ContentPage
                 $"Windows/Android could not find an application for this file, or the file could not be extracted.\\n\\n{ex.Message}",
                 "Close");
         }
+    }
+
+    private async void OnContextOpenWithClicked(object sender, EventArgs e)
+    {
+        var item = (sender as MenuFlyoutItem)?.CommandParameter as ArchiveItem;
+        if (item is null) return;
+
+        if (item.IsDirectory)
+        {
+            EnterFolder(item);
+            return;
+        }
+
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
+            return;
+        }
+
+        await OpenExternalEntryAsync(item, chooseApp: true);
     }
 
     private async void OnEntryOpenButtonClicked(object sender, EventArgs e)

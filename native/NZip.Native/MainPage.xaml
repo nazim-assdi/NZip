@@ -160,6 +160,8 @@
                                     <MenuFlyout>
                                         <MenuFlyoutItem Text="Open / Enter" CommandParameter="{Binding .}"
                                             Clicked="OnContextOpenClicked" />
+                                        <MenuFlyoutItem Text="Open with…" CommandParameter="{Binding .}"
+                                            Clicked="OnContextOpenWithClicked" />
                                         <MenuFlyoutItem Text="View / Preview in NZip" CommandParameter="{Binding .}"
                                             Clicked="OnContextPreviewClicked" />
                                         <MenuFlyoutSeparator />
