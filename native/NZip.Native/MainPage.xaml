@@ -44,7 +44,7 @@
         <Border x:Name="HeaderPanel" Grid.Row="0" BackgroundColor="#211A13"
             Stroke="#4A3827" StrokeThickness="1" StrokeShape="RoundRectangle 18" Padding="15,12">
             <Grid ColumnDefinitions="58,*,Auto" ColumnSpacing="12">
-                <Image x:Name="LogoImage" Source="nzip_logo.svg" WidthRequest="58" HeightRequest="58"
+                <Image x:Name="LogoImage" Source="nzip_logo.png" WidthRequest="58" HeightRequest="58"
                     Aspect="AspectFit" VerticalOptions="Center" />
                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                     <Label Text="NZip" FontSize="25" FontAttributes="Bold" TextColor="#F5EADB" />
@@ -98,7 +98,7 @@
                     SelectionChanged="OnSelectionChanged" ItemsLayout="VerticalList">
                     <CollectionView.EmptyView>
                         <VerticalStackLayout Padding="22" Spacing="10" VerticalOptions="Center" HorizontalOptions="Center">
-                            <Image Source="nzip_logo.svg" WidthRequest="84" HeightRequest="84" Aspect="AspectFit" />
+                            <Image Source="nzip_logo.png" WidthRequest="84" HeightRequest="84" Aspect="AspectFit" />
                             <Label Text="Ready for your archives" FontSize="17" FontAttributes="Bold"
                                 TextColor="#F0E4D0" HorizontalTextAlignment="Center" />
                             <Label Text="Open ZIP, RAR, 7Z, TAR or GZIP to browse and extract files."
