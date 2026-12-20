@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using CommunityToolkit.Maui.Storage;
+using Microsoft.Maui.Controls.Shapes;
 using NZip.Native.Models;
 using NZip.Native.Services;
 
