@@ -68,14 +68,17 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 ; Native Windows Explorer folder context actions. These launch the WinUI app
 ; directly and keep all file operations local on the machine.
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompressZip"; ValueType: string; ValueName: ""; ValueData: "Compress to ZIP with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompressZip"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompressZip\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format zip" 
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompressZip"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompressZip\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format zip"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLockZip"; ValueType: string; ValueName: ""; ValueData: "Compress and lock to ZIP with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLockZip"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLockZip\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format zip --lock"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompress7z"; ValueType: string; ValueName: ""; ValueData: "Compress to 7Z with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompress7z"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompress7z\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format 7z"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompress7z"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipCompress7z\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format 7z"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLock7z"; ValueType: string; ValueName: ""; ValueData: "Compress and lock to 7Z with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLock7z"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLock7z\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format 7z --lock"
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLock7z"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\NZipLock7z\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-folder ""%1"" --format 7z --lock"; Tasks: archiveassoc
 
 [Run]
 Filename: "{app}\NZip.Native.exe"; Description: "Launch NZip"; Flags: postinstall nowait skipifsilent
