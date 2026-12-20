@@ -10,8 +10,8 @@
     <Nullable>enable</Nullable>
     <ApplicationTitle>NZip</ApplicationTitle>
     <ApplicationId>com.ntech.nzip</ApplicationId>
-    <ApplicationDisplayVersion>2.1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>3</ApplicationVersion>
+    <ApplicationDisplayVersion>2.2.0</ApplicationDisplayVersion>
+    <ApplicationVersion>4</ApplicationVersion>
     <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net11.0-android'">android-arm;android-arm64;android-x64</RuntimeIdentifiers>
     <WindowsPackageType>None</WindowsPackageType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -21,11 +21,12 @@
   </PropertyGroup>
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" />
+    <MauiImage Include="Resources\Images\nzip-logo.svg" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#101A28" BaseSize="128,128" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
-    <PackageReference Include="SharpCompress" Version="0.50.12" />
+    <PackageReference Include="SharpCompress" Version="0.51.0-beta2" />
     <PackageReference Include="CommunityToolkit.Maui" Version="18.0.0" />
   </ItemGroup>
 </Project>
