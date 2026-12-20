@@ -14,7 +14,19 @@ public partial class MainPage : ContentPage
     private string? _archivePath;
     private string? _archivePassword;
     private string? _lastExternalArchivePath;
+    private string _archiveDisplayName = string.Empty;
+    private string _currentFolderPrefix = string.Empty;
+    private readonly Stack<ArchiveState> _archiveHistory = new();
     private bool _busy;
+
+    private sealed record ArchiveState(
+        string ArchivePath,
+        string? Password,
+        List<ArchiveItem> Items,
+        string DisplayName,
+        string CurrentFolderPrefix,
+        string FormatLabel,
+        string SummaryLabel);
 
     public MainPage(ArchiveService archiveService)
     {
@@ -127,7 +139,7 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async Task OpenArchivePathAsync(string localPath, string displayName)
+    private async Task OpenArchivePathAsync(string localPath, string displayName, bool isNestedArchive = false)
     {
         if (_busy || !File.Exists(localPath)) return;
         try
@@ -164,15 +176,18 @@ public partial class MainPage : ContentPage
                 }
             }
 
+            if (!isNestedArchive) _archiveHistory.Clear();
             _archivePath = localPath;
             _archivePassword = password;
+            _archiveDisplayName = displayName;
+            _currentFolderPrefix = string.Empty;
             ArchiveFormatLabel.Text = GetFormat(displayName);
-            ArchiveFormatLabel.TextColor = Color.FromArgb("#E2AC5C");
+            ArchiveFormatLabel.TextColor = Color.FromArgb("#C2A17D");
             var files = _allItems.Where(item => !item.IsDirectory).ToList();
             var size = files.Sum(item => item.Size);
             ArchiveSummaryLabel.Text = $"{files.Count} files · {ArchiveItem.FormatSize(size)}";
             EntriesView.SelectedItems.Clear();
-            ApplyFilter(SearchEntry.Text);
+            ApplyFilter(string.Empty);
             SetBusy(false, $"Opened {displayName}");
         }
         catch (Exception ex)
@@ -731,7 +746,12 @@ public partial class MainPage : ContentPage
     {
         if (item.IsDirectory)
         {
-            await DisplayAlert("Preview", "Folders can be extracted from the item menu.", "Close");
+            EnterFolder(item);
+            return;
+        }
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
             return;
         }
         if (string.IsNullOrWhiteSpace(_archivePath)) return;
@@ -793,7 +813,7 @@ public partial class MainPage : ContentPage
             Text = title,
             FontSize = 15,
             FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#F5EADB"),
+            TextColor = Color.FromArgb("#EAE6DF"),
             VerticalOptions = LayoutOptions.Center,
             LineBreakMode = LineBreakMode.TailTruncation
         }, 0, 0);
@@ -806,8 +826,8 @@ public partial class MainPage : ContentPage
         var close = new Button
         {
             Text = "Close",
-            BackgroundColor = Color.FromArgb("#B8752E"),
-            TextColor = Color.FromArgb("#FFF6E8"),
+            BackgroundColor = Color.FromArgb("#9B7652"),
+            TextColor = Color.FromArgb("#F4F0E9"),
             CornerRadius = 10,
             WidthRequest = 100,
             HorizontalOptions = LayoutOptions.End
@@ -835,7 +855,7 @@ public partial class MainPage : ContentPage
         var page = new ContentPage
         {
             Title = title,
-            BackgroundColor = Color.FromArgb("#17130F"),
+            BackgroundColor = Color.FromArgb("#191A1D"),
             Content = layout
         };
         close.Clicked += async (_, _) => await Navigation.PopModalAsync();
@@ -847,8 +867,8 @@ public partial class MainPage : ContentPage
         var close = new Button
         {
             Text = "Close",
-            BackgroundColor = Color.FromArgb("#B8752E"),
-            TextColor = Color.FromArgb("#FFF6E8"),
+            BackgroundColor = Color.FromArgb("#9B7652"),
+            TextColor = Color.FromArgb("#F4F0E9"),
             CornerRadius = 10,
             WidthRequest = 100,
             HorizontalOptions = LayoutOptions.End
@@ -858,8 +878,8 @@ public partial class MainPage : ContentPage
             Text = text,
             IsReadOnly = true,
             AutoSize = EditorAutoSizeOption.Disabled,
-            BackgroundColor = Color.FromArgb("#211A13"),
-            TextColor = Color.FromArgb("#F3EBDD"),
+            BackgroundColor = Color.FromArgb("#242529"),
+            TextColor = Color.FromArgb("#E6E2DA"),
             FontSize = 13,
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Fill
@@ -880,7 +900,7 @@ public partial class MainPage : ContentPage
         var page = new ContentPage
         {
             Title = title,
-            BackgroundColor = Color.FromArgb("#17130F"),
+            BackgroundColor = Color.FromArgb("#191A1D"),
             Content = layout
         };
         close.Clicked += async (_, _) => await Navigation.PopModalAsync();
@@ -901,8 +921,23 @@ public partial class MainPage : ContentPage
 
     private async void OnEntryDoubleTapped(object sender, TappedEventArgs e)
     {
-        if (sender is BindableObject view && view.BindingContext is ArchiveItem item && !item.IsDirectory)
-            await OpenArchiveEntryAsync(item);
+        if (sender is not BindableObject view || view.BindingContext is not ArchiveItem item)
+            return;
+
+        // Enter/double-click: enter folders, browse nested archives, launch ordinary files.
+        if (item.IsDirectory)
+        {
+            EnterFolder(item);
+            return;
+        }
+
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
+            return;
+        }
+
+        await OpenArchiveEntryAsync(item);
     }
 
     private async Task<string?> ExtractEntryToCacheAsync(ArchiveItem item)
@@ -945,11 +980,174 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private static bool IsArchiveEntry(ArchiveItem item)
+    {
+        var extension = Path.GetExtension(item.Name);
+        return extension.Equals(".rar", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".zip", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".7z", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tar", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".gz", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tgz", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".bz2", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".xz", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".lz", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".lzma", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".zst", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".cab", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".arj", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task OpenNestedArchiveAsync(ArchiveItem item)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        var extractedPath = await ExtractEntryToCacheAsync(item);
+        if (string.IsNullOrWhiteSpace(extractedPath)) return;
+
+        var previous = new ArchiveState(
+            _archivePath,
+            _archivePassword,
+            _allItems.ToList(),
+            _archiveDisplayName,
+            _currentFolderPrefix,
+            ArchiveFormatLabel.Text,
+            ArchiveSummaryLabel.Text);
+
+        await OpenArchivePathAsync(extractedPath, item.Name, isNestedArchive: true);
+        if (string.Equals(_archivePath, extractedPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _archiveHistory.Push(previous);
+            SetBusy(false, $"Opened nested archive: {item.Name}");
+            RefreshArchiveLocation();
+        }
+        else
+        {
+            TryDeleteDirectory(Path.GetDirectoryName(extractedPath)!);
+        }
+    }
+
+    private void EnterFolder(ArchiveItem item)
+    {
+        if (!item.IsDirectory) return;
+        _currentFolderPrefix = item.Key.TrimEnd('/') + "/";
+        EntriesView.SelectedItems.Clear();
+        SearchEntry.Text = string.Empty;
+        ApplyFilter(string.Empty);
+        SetBusy(false, $"Folder: {item.Name}");
+    }
+
+    private async void OnGoUpClicked(object sender, EventArgs e)
+    {
+        if (_busy) return;
+        if (!string.IsNullOrWhiteSpace(SearchEntry.Text))
+            SearchEntry.Text = string.Empty;
+
+        if (!string.IsNullOrEmpty(_currentFolderPrefix))
+        {
+            var segments = _currentFolderPrefix.TrimEnd('/').Split('/');
+            _currentFolderPrefix = segments.Length <= 1
+                ? string.Empty
+                : string.Join("/", segments[..^1]) + "/";
+            EntriesView.SelectedItems.Clear();
+            ApplyFilter(string.Empty);
+            SetBusy(false, string.IsNullOrEmpty(_currentFolderPrefix)
+                ? $"Back to {_archiveDisplayName}"
+                : $"Folder: {_currentFolderPrefix.TrimEnd('/')}");
+            return;
+        }
+
+        if (_archiveHistory.Count > 0)
+        {
+            var currentArchivePath = _archivePath;
+            var previous = _archiveHistory.Pop();
+            _archivePath = previous.ArchivePath;
+            _archivePassword = previous.Password;
+            _allItems = previous.Items;
+            _archiveDisplayName = previous.DisplayName;
+            _currentFolderPrefix = previous.CurrentFolderPrefix;
+            ArchiveFormatLabel.Text = previous.FormatLabel;
+            ArchiveSummaryLabel.Text = previous.SummaryLabel;
+            EntriesView.SelectedItems.Clear();
+            ApplyFilter(string.Empty);
+
+            if (!string.IsNullOrWhiteSpace(currentArchivePath) && IsInsideNZipCache(currentArchivePath))
+                TryDeleteDirectory(Path.GetDirectoryName(currentArchivePath)!);
+
+            SetBusy(false, $"Back to {_archiveDisplayName}");
+            return;
+        }
+
+        await DisplayAlert("NZip", "You are already at the archive root.", "Close");
+    }
+
+    private List<ArchiveItem> GetCurrentFolderItems()
+    {
+        var prefix = _currentFolderPrefix;
+        var result = new Dictionary<string, ArchiveItem>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in _allItems)
+        {
+            var key = item.Key.TrimStart('/');
+            if (!key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var remaining = key[prefix.Length..].TrimStart('/');
+            if (remaining.Length == 0) continue;
+
+            var separator = remaining.IndexOf('/');
+            if (item.IsDirectory || separator >= 0)
+            {
+                var folderName = separator >= 0 ? remaining[..separator] : remaining.TrimEnd('/');
+                if (folderName.Length == 0) continue;
+                var folderKey = prefix + folderName + "/";
+                if (!result.ContainsKey(folderKey))
+                {
+                    result[folderKey] = new ArchiveItem
+                    {
+                        Key = folderKey,
+                        Name = folderName,
+                        RelativePath = folderKey,
+                        TypeText = "Folder",
+                        Icon = "📁",
+                        IsDirectory = true
+                    };
+                }
+            }
+            else
+            {
+                result[item.Key] = item;
+            }
+        }
+
+        return result.Values
+            .OrderByDescending(item => item.IsDirectory)
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void RefreshArchiveLocation()
+    {
+        var location = string.IsNullOrWhiteSpace(_archiveDisplayName)
+            ? "ARCHIVE CONTENTS"
+            : _archiveDisplayName;
+        var subfolder = _currentFolderPrefix.Trim('/');
+        if (!string.IsNullOrEmpty(subfolder))
+            location += "  ›  " + subfolder.Replace("/", "  ›  ");
+        ArchiveLocationLabel.Text = location;
+        GoUpButton.IsEnabled = !string.IsNullOrEmpty(_currentFolderPrefix) || _archiveHistory.Count > 0;
+    }
+
     private async Task OpenArchiveEntryAsync(ArchiveItem item)
     {
         if (item.IsDirectory)
         {
-            await DisplayAlert("Open folder", "Use Extract this item only to extract a folder.", "Close");
+            EnterFolder(item);
+            return;
+        }
+
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
             return;
         }
 
@@ -1053,23 +1251,23 @@ public partial class MainPage : ContentPage
             IsPassword = true,
             Keyboard = Keyboard.Password,
             ReturnType = ReturnType.Done,
-            TextColor = Color.FromArgb("#F3EBDD"),
-            PlaceholderColor = Color.FromArgb("#9B8A73"),
-            BackgroundColor = Color.FromArgb("#211A13")
+            TextColor = Color.FromArgb("#E6E2DA"),
+            PlaceholderColor = Color.FromArgb("#A29D95"),
+            BackgroundColor = Color.FromArgb("#242529")
         };
 
         var cancel = new Button
         {
             Text = "Cancel",
-            BackgroundColor = Color.FromArgb("#30251B"),
-            TextColor = Color.FromArgb("#E7DCC9"),
+            BackgroundColor = Color.FromArgb("#303136"),
+            TextColor = Color.FromArgb("#E3DED5"),
             CornerRadius = 10
         };
         var confirm = new Button
         {
             Text = "Continue",
-            BackgroundColor = Color.FromArgb("#B8752E"),
-            TextColor = Color.FromArgb("#FFF6E8"),
+            BackgroundColor = Color.FromArgb("#9B7652"),
+            TextColor = Color.FromArgb("#F4F0E9"),
             CornerRadius = 10
         };
 
@@ -1087,8 +1285,8 @@ public partial class MainPage : ContentPage
 
         var card = new Border
         {
-            BackgroundColor = Color.FromArgb("#211A13"),
-            Stroke = Color.FromArgb("#6A5035"),
+            BackgroundColor = Color.FromArgb("#242529"),
+            Stroke = Color.FromArgb("#5D5145"),
             StrokeThickness = 1,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 },
             Padding = 20,
@@ -1097,8 +1295,8 @@ public partial class MainPage : ContentPage
                 Spacing = 14,
                 Children =
                 {
-                    new Label { Text = title, FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#F5EADB") },
-                    new Label { Text = message, FontSize = 12, TextColor = Color.FromArgb("#C7B79E") },
+                    new Label { Text = title, FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#EAE6DF") },
+                    new Label { Text = message, FontSize = 12, TextColor = Color.FromArgb("#C6BEB5") },
                     entry,
                     buttons
                 }
@@ -1143,14 +1341,20 @@ public partial class MainPage : ContentPage
     private void ApplyFilter(string? query)
     {
         var term = (query ?? string.Empty).Trim();
-        var filtered = string.IsNullOrEmpty(term) ? _allItems : _allItems.Where(item =>
-            item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            item.RelativePath.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            item.TypeText.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+        var filtered = string.IsNullOrEmpty(term)
+            ? GetCurrentFolderItems()
+            : _allItems.Where(item =>
+                item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                item.RelativePath.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                item.TypeText.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(item => item.IsDirectory)
+                .ThenBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         _visibleItems.Clear();
         foreach (var item in filtered) _visibleItems.Add(item);
         VisibleCountLabel.Text = $"{_visibleItems.Count} items";
+        RefreshArchiveLocation();
     }
 
     private IProgress<(int Percent, string Label)> CreateProgress() =>
