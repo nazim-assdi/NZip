@@ -13,6 +13,7 @@ public partial class MainPage : ContentPage
     private List<ArchiveItem> _allItems = [];
     private string? _archivePath;
     private string? _archivePassword;
+    private string? _lastExternalArchivePath;
     private bool _busy;
 
     public MainPage(ArchiveService archiveService)
@@ -40,7 +41,29 @@ public partial class MainPage : ContentPage
 #endif
     }
 
-    private string? _lastExternalArchivePath;
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        if (width <= 0 || RootGrid is null) return;
+
+        var compact = width < 560;
+        RootGrid.Padding = compact
+            ? new Thickness(10, 8, 10, 8)
+            : new Thickness(22, 16, 22, 12);
+        RootGrid.RowSpacing = compact ? 8 : 11;
+        HeaderPanel.Padding = compact
+            ? new Thickness(10, 8)
+            : new Thickness(16, 12);
+        LogoImage.WidthRequest = compact ? 48 : 60;
+        LogoImage.HeightRequest = compact ? 48 : 60;
+        HeaderTagline.IsVisible = width >= 390;
+        foreach (var button in ActionsPanel.Children.OfType<Button>())
+        {
+            button.WidthRequest = compact ? 88 : 112;
+            button.FontSize = compact ? 11 : 12;
+            button.Padding = compact ? new Thickness(10, 8) : new Thickness(15, 10);
+        }
+    }
 
     private async Task OpenArchivePathAsync(string localPath, string displayName)
     {
@@ -56,25 +79,21 @@ public partial class MainPage : ContentPage
             catch (Exception firstError) when (LooksLikePasswordProblem(firstError))
             {
                 SetBusy(false, "Password required.");
-                var entered = await DisplayPromptAsync("Password required",
-                    "Enter the archive password. It stays on this device.",
-                    "Unlock", "Cancel", placeholder: "Archive password", maxLength: 256,
-                    keyboard: Keyboard.Text);
-                if (string.IsNullOrEmpty(entered))
+                password = await PromptPasswordAsync("Unlock archive",
+                    "Enter the password. It is used only on this device.");
+                if (string.IsNullOrEmpty(password))
                 {
                     SetBusy(false, "Password entry cancelled.");
                     return;
                 }
-                password = entered;
                 SetBusy(true, "Unlocking archive…");
                 LoadArchive(localPath, password);
             }
 
             _archivePath = localPath;
             _archivePassword = password;
-            var format = GetFormat(displayName);
-            ArchiveFormatLabel.Text = format;
-            ArchiveFormatLabel.TextColor = Color.FromArgb("#8DAEFF");
+            ArchiveFormatLabel.Text = GetFormat(displayName);
+            ArchiveFormatLabel.TextColor = Color.FromArgb("#E2AC5C");
             var files = _allItems.Where(item => !item.IsDirectory).ToList();
             var size = files.Sum(item => item.Size);
             ArchiveSummaryLabel.Text = $"{files.Count} files · {ArchiveItem.FormatSize(size)}";
@@ -101,7 +120,7 @@ public partial class MainPage : ContentPage
             {
                 if (cursor is not null && cursor.MoveToFirst())
                 {
-                    var column = cursor.GetColumnIndex(Android.Provider.OpenableColumns.DisplayName);
+                    var column = cursor.GetColumnIndex(Android.Provider.IOpenableColumns.DisplayName);
                     if (column >= 0) displayName = cursor.GetString(column) ?? displayName;
                 }
             }
@@ -163,32 +182,65 @@ public partial class MainPage : ContentPage
             await DisplayAlert("NZip", "Open an archive first.", "Close");
             return;
         }
+
+        var selected = EntriesView.SelectedItems.OfType<ArchiveItem>()
+            .Select(item => item.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (selected.Length == 0 &&
+            !await DisplayAlert("Extract all", "Nothing is selected. Extract the entire archive?",
+                "Extract all", "Cancel"))
+            return;
+
+        await ExtractToPickedFolderAsync(selected.Length == 0 ? null : selected,
+            selected.Length == 0 ? "Extracting archive…" : "Extracting selected items…");
+    }
+
+    private async Task ExtractToPickedFolderAsync(IReadOnlyCollection<string>? selected, string status)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath) || _busy) return;
         try
         {
-            var selected = EntriesView.SelectedItems.OfType<ArchiveItem>().Select(item => item.Key)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var useSelection = selected.Length > 0;
-            if (!useSelection && !await DisplayAlert("Extract all files", "No files are selected. Extract the entire archive?", "Extract All", "Cancel")) return;
             var folder = await FolderPicker.Default.PickAsync();
             if (!folder.IsSuccessful)
             {
-                if (folder.Exception is not null) await DisplayAlert("Folder selection", folder.Exception.Message, "Close");
+                if (folder.Exception is not null)
+                    await DisplayAlert("Folder selection", folder.Exception.Message, "Close");
                 return;
             }
-            SetBusy(true, useSelection ? "Extracting selected items…" : "Extracting archive…");
-            IProgress<(int Percent, string Label)> progress = new Progress<(int Percent, string Label)>(value =>
-                MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
-            await Task.Run(() => _archiveService.Extract(_archivePath, folder.Folder.Path,
-                useSelection ? selected : null, _archivePassword,
-                (percent, label) => progress.Report((percent, label))));
-            SetBusy(false, $"Extraction completed · {folder.Folder.Path}");
-            await DisplayAlert("Extraction complete", $"Files extracted to:{Environment.NewLine}{folder.Folder.Path}", "Done");
+
+            await RunExtractionAsync(_archivePath, folder.Folder.Path, selected, status);
+            await DisplayAlert("Extraction complete",
+                $"Files extracted to:{Environment.NewLine}{folder.Folder.Path}", "Done");
         }
         catch (Exception ex)
         {
             SetBusy(false, "Extraction failed.");
             await DisplayAlert("Extraction error", ex.Message, "Close");
         }
+    }
+
+    private async Task ExtractToPathAsync(IReadOnlyCollection<string> selected, string destination, string status)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath) || _busy) return;
+        try
+        {
+            await RunExtractionAsync(_archivePath, destination, selected, status);
+            await DisplayAlert("Extraction complete", $"Files extracted to:{Environment.NewLine}{destination}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Extraction failed.");
+            await DisplayAlert("Extraction error", ex.Message, "Close");
+        }
+    }
+
+    private async Task RunExtractionAsync(string archivePath, string destination,
+        IReadOnlyCollection<string>? selected, string status)
+    {
+        SetBusy(true, status);
+        var progress = CreateProgress();
+        await Task.Run(() => _archiveService.Extract(archivePath, destination, selected,
+            _archivePassword, (percent, label) => progress.Report((percent, label))));
+        SetBusy(false, "Extraction completed.");
     }
 
     private async void OnTestClicked(object sender, EventArgs e)
@@ -200,13 +252,13 @@ public partial class MainPage : ContentPage
         }
         try
         {
-            SetBusy(true, "Testing data and available checksums…");
-            IProgress<(int Percent, string Label)> progress = new Progress<(int Percent, string Label)>(value =>
-                MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
+            SetBusy(true, "Checking archive data and checksums…");
+            var progress = CreateProgress();
             await Task.Run(() => _archiveService.Test(_archivePath, _archivePassword,
                 (percent, label) => progress.Report((percent, label))));
-            SetBusy(false, "Integrity test passed.");
-            await DisplayAlert("Test complete", "Every readable file was decompressed successfully.", "Done");
+            SetBusy(false, "Archive test passed.");
+            await DisplayAlert("Test complete",
+                "Every readable file was decompressed successfully.", "Done");
         }
         catch (Exception ex)
         {
@@ -215,90 +267,384 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async void OnPreviewClicked(object sender, EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(_archivePath)) { await DisplayAlert("Preview", "Open an archive first.", "Close"); return; }
-        var item = EntriesView.SelectedItems.OfType<ArchiveItem>().FirstOrDefault();
-        if (item is null || item.IsDirectory) { await DisplayAlert("Preview", "Select one file to preview.", "Close"); return; }
-        try
-        {
-            var text = await Task.Run(() => _archiveService.ReadTextEntry(_archivePath, item.Key, _archivePassword));
-            await DisplayAlert(item.Name, text, "Close");
-        }
-        catch (Exception ex) { await DisplayAlert("Preview unavailable", ex.Message, "Close"); }
-    }
-
-    private async void OnCreateZipClicked(object sender, EventArgs e) => await CreateArchiveAsync(false);
-    private async void OnCreateSevenZipClicked(object sender, EventArgs e) => await CreateArchiveAsync(true);
-
-    private async Task CreateArchiveAsync(bool sevenZip)
+    private async void OnCompressClicked(object sender, EventArgs e)
     {
         if (_busy) return;
-        var tempFiles = new List<string>();
-        string? outputPath = null;
+        var action = await DisplayActionSheet("Create archive", "Cancel", null,
+            "Files → ZIP", "Folder → ZIP", "Files → 7Z", "Folder → 7Z", "Folder → Locked 7Z");
+        switch (action)
+        {
+            case "Files → ZIP":
+                await CreateFromFilesAsync(sevenZip: false, locked: false);
+                break;
+            case "Folder → ZIP":
+                await CreateFromFolderAsync(sevenZip: false, locked: false);
+                break;
+            case "Files → 7Z":
+                await CreateFromFilesAsync(sevenZip: true, locked: false);
+                break;
+            case "Folder → 7Z":
+                await CreateFromFolderAsync(sevenZip: true, locked: false);
+                break;
+            case "Folder → Locked 7Z":
+                await CreateFromFolderAsync(sevenZip: true, locked: true);
+                break;
+        }
+    }
+
+    private async Task CreateFromFilesAsync(bool sevenZip, bool locked)
+    {
         try
         {
-            var pickedResults = await FilePicker.Default.PickMultipleAsync(new PickOptions
+            var picked = (await FilePicker.Default.PickMultipleAsync(new PickOptions
             {
-                PickerTitle = sevenZip ? "Select files for a 7Z archive" : "Select files for a ZIP archive"
-            });
-            var picked = pickedResults?.ToList() ?? [];
+                PickerTitle = "Select files to compress"
+            }))?.ToList() ?? [];
             if (picked.Count == 0) return;
-            var extension = sevenZip ? ".7z" : ".zip";
-            var suggested = Path.GetFileNameWithoutExtension(picked[0].FileName) + extension;
-            var outputName = await DisplayPromptAsync(sevenZip ? "Create 7Z archive" : "Create ZIP archive",
-                "Choose an archive file name.", "Continue", "Cancel", placeholder: suggested,
-                maxLength: 120, keyboard: Keyboard.Text, initialValue: suggested);
-            if (string.IsNullOrWhiteSpace(outputName)) return;
-            if (!outputName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) outputName += extension;
 
-            SetBusy(true, sevenZip ? "Creating 7Z archive…" : "Creating ZIP archive…");
-            var localFiles = new List<string>();
-            foreach (var file in picked)
+            var temporaryRoot = Path.Combine(FileSystem.CacheDirectory, $"nzip-create-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(temporaryRoot);
+            var localPaths = new List<string>();
+            try
             {
-                var copyPath = Path.Combine(FileSystem.CacheDirectory, $"{Guid.NewGuid():N}_{Path.GetFileName(file.FileName)}");
-                await using var source = await file.OpenReadAsync();
-                await using var destination = File.Create(copyPath);
-                await source.CopyToAsync(destination);
-                localFiles.Add(copyPath);
-                tempFiles.Add(copyPath);
+                foreach (var file in picked)
+                {
+                    var name = Path.GetFileName(file.FileName);
+                    var local = Path.Combine(temporaryRoot, name);
+                    await using var input = await file.OpenReadAsync();
+                    await using var output = File.Create(local);
+                    await input.CopyToAsync(output);
+                    localPaths.Add(local);
+                }
+
+                var suggested = Path.GetFileNameWithoutExtension(picked[0].FileName);
+                await CompressPathsAsync(localPaths, temporaryRoot, sevenZip, locked, suggested);
+            }
+            finally
+            {
+                TryDeleteDirectory(temporaryRoot);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not prepare files.");
+            await DisplayAlert("Compress", ex.Message, "Close");
+        }
+    }
+
+    private async Task CreateFromFolderAsync(bool sevenZip, bool locked)
+    {
+        try
+        {
+            var folder = await FolderPicker.Default.PickAsync();
+            if (!folder.IsSuccessful)
+            {
+                if (folder.Exception is not null)
+                    await DisplayAlert("Folder selection", folder.Exception.Message, "Close");
+                return;
             }
 
-            outputPath = Path.Combine(FileSystem.CacheDirectory, $"{Guid.NewGuid():N}_{Path.GetFileName(outputName)}");
-            IProgress<(int Percent, string Label)> progress = new Progress<(int Percent, string Label)>(value =>
-                MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
-            await Task.Run(() => _archiveService.CreateArchive(localFiles, outputPath, sevenZip,
-                (percent, label) => progress.Report((percent, label))));
+            var sourceFolder = folder.Folder.Path;
+            var files = Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories)
+                .Where(path => !IsInsideNZipCache(path))
+                .ToList();
+            if (files.Count == 0)
+            {
+                await DisplayAlert("NZip", "The selected folder contains no files.", "Close");
+                return;
+            }
 
-            await using var output = File.OpenRead(outputPath);
-            var save = await FileSaver.Default.SaveAsync(Path.GetFileName(outputName), output);
-            SetBusy(false, save.IsSuccessful ? $"Created {Path.GetFileName(outputName)}" : "Save cancelled.");
-            if (save.IsSuccessful) await DisplayAlert("Archive created", $"Saved to:{Environment.NewLine}{save.FilePath}", "Done");
-            else if (save.Exception is not null) await DisplayAlert("Save archive", save.Exception.Message, "Close");
+            await CompressPathsAsync(files, sourceFolder, sevenZip, locked,
+                new DirectoryInfo(sourceFolder).Name);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Folder compression failed.");
+            await DisplayAlert("Compress folder", ex.Message, "Close");
+        }
+    }
+
+    private async Task CompressPathsAsync(IReadOnlyList<string> files, string? baseDirectory,
+        bool sevenZip, bool locked, string suggestedName)
+    {
+        if (files.Count == 0) return;
+        var extension = sevenZip ? ".7z" : ".zip";
+        string? password = null;
+        if (locked)
+        {
+            if (!sevenZip)
+            {
+                await DisplayAlert("NZip", "Password protection uses AES-256 7Z archives.", "Close");
+                return;
+            }
+
+            password = await PromptPasswordAsync("Lock archive",
+                "Choose a password with at least 8 characters. File names will also be encrypted.");
+            if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+            {
+                await DisplayAlert("NZip", "Use a password with at least 8 characters.", "Close");
+                return;
+            }
+
+            var confirmation = await PromptPasswordAsync("Confirm password", "Enter the same password again.");
+            if (!string.Equals(password, confirmation, StringComparison.Ordinal))
+            {
+                await DisplayAlert("NZip", "The passwords did not match.", "Close");
+                return;
+            }
+        }
+
+        var destination = await FolderPicker.Default.PickAsync();
+        if (!destination.IsSuccessful)
+        {
+            if (destination.Exception is not null)
+                await DisplayAlert("Folder selection", destination.Exception.Message, "Close");
+            return;
+        }
+
+        var defaultName = suggestedName + (locked ? "-locked" : string.Empty) + extension;
+        var name = await DisplayPromptAsync(sevenZip ? "Create 7Z" : "Create ZIP",
+            "Enter the archive name.", "Create", "Cancel", placeholder: defaultName,
+            initialValue: defaultName, maxLength: 120, keyboard: Keyboard.Text);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        name = Path.GetFileName(name.Trim());
+        if (!name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) name += extension;
+        var outputPath = Path.Combine(destination.Folder.Path, name);
+        if (files.Any(file => string.Equals(Path.GetFullPath(file), Path.GetFullPath(outputPath),
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            await DisplayAlert("NZip", "The output archive cannot overwrite one of the source files.", "Close");
+            return;
+        }
+
+        try
+        {
+            SetBusy(true, locked ? "Creating AES-256 locked 7Z…" : $"Creating {extension.TrimStart('.').ToUpperInvariant()}…");
+            var progress = CreateProgress();
+            await Task.Run(() => _archiveService.CreateArchive(files, outputPath, sevenZip,
+                (percent, label) => progress.Report((percent, label)), baseDirectory, password));
+            SetBusy(false, $"Created {name}");
+            await DisplayAlert("Archive created", $"Saved to:{Environment.NewLine}{outputPath}", "Done");
         }
         catch (Exception ex)
         {
             SetBusy(false, "Archive creation failed.");
-            await DisplayAlert("Create archive", ex.Message, "Close");
-        }
-        finally
-        {
-            foreach (var path in tempFiles.Append(outputPath ?? string.Empty).Where(File.Exists))
-            {
-                try { File.Delete(path); } catch { /* Cache cleanup is best-effort. */ }
-            }
+            try { if (File.Exists(outputPath)) File.Delete(outputPath); } catch { }
+            await DisplayAlert("Compress error", ex.Message, "Close");
         }
     }
 
-    private void OnSearchChanged(object sender, TextChangedEventArgs e) => ApplyFilter(e.NewTextValue);
-    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        VisibleCountLabel.Text = $"{_visibleItems.Count} items · {e.CurrentSelection.Count} selected";
-
-    private void OnSelectAllClicked(object sender, EventArgs e)
+    private async Task CompressArchiveSelectionAsync(ArchiveItem contextItem, bool sevenZip, bool locked)
     {
-        EntriesView.SelectedItems.Clear();
-        foreach (var item in _visibleItems) EntriesView.SelectedItems.Add(item);
-        VisibleCountLabel.Text = $"{_visibleItems.Count} items · {_visibleItems.Count} selected";
+        if (_busy || string.IsNullOrWhiteSpace(_archivePath)) return;
+        var keys = GetContextSelection(contextItem);
+        var temporaryRoot = Path.Combine(FileSystem.CacheDirectory, $"nzip-selection-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(temporaryRoot);
+            SetBusy(true, "Preparing selected archive entries…");
+            var progress = CreateProgress();
+            await Task.Run(() => _archiveService.Extract(_archivePath, temporaryRoot, keys,
+                _archivePassword, (percent, label) => progress.Report((percent, label))));
+            var files = Directory.EnumerateFiles(temporaryRoot, "*", SearchOption.AllDirectories).ToList();
+            SetBusy(false, "Selected entries prepared.");
+            if (files.Count == 0)
+            {
+                await DisplayAlert("NZip", "The selected entry contains no files.", "Close");
+                return;
+            }
+            var suggested = Path.GetFileNameWithoutExtension(contextItem.Name);
+            await CompressPathsAsync(files, temporaryRoot, sevenZip, locked, suggested);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not prepare selected entries.");
+            await DisplayAlert("Compress selection", ex.Message, "Close");
+        }
+        finally
+        {
+            TryDeleteDirectory(temporaryRoot);
+        }
+    }
+
+    private async void OnContextOpenClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is null) return;
+        if (item.IsDirectory)
+        {
+            await ExtractContextItemAsync(item, chooseFolder: true);
+            return;
+        }
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_archivePath)) return;
+            var text = await Task.Run(() => _archiveService.ReadTextEntry(_archivePath, item.Key, _archivePassword));
+            await DisplayAlert(item.Name, text, "Close");
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Preview unavailable", ex.Message, "Close");
+        }
+    }
+
+    private async void OnContextExtractToClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await ExtractContextItemAsync(item, chooseFolder: true);
+    }
+
+    private async void OnContextExtractHereClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is null || string.IsNullOrWhiteSpace(_archivePath)) return;
+        var parent = Path.GetDirectoryName(_archivePath);
+        if (string.IsNullOrWhiteSpace(parent)) return;
+        var archiveName = Path.GetFileNameWithoutExtension(_archivePath);
+        var target = Path.Combine(parent, archiveName);
+        await ExtractToPathAsync([item.Key], target, item.IsDirectory
+            ? "Extracting this folder only…"
+            : "Extracting this file…");
+    }
+
+    private async Task ExtractContextItemAsync(ArchiveItem item, bool chooseFolder)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        var folder = await FolderPicker.Default.PickAsync();
+        if (!folder.IsSuccessful)
+        {
+            if (folder.Exception is not null)
+                await DisplayAlert("Folder selection", folder.Exception.Message, "Close");
+            return;
+        }
+        await ExtractToPathAsync([item.Key], folder.Folder.Path,
+            item.IsDirectory ? "Extracting this folder only…" : "Extracting selected file…");
+    }
+
+    private async void OnContextZipClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await CompressArchiveSelectionAsync(item, sevenZip: false, locked: false);
+    }
+
+    private async void OnContextSevenZipClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await CompressArchiveSelectionAsync(item, sevenZip: true, locked: false);
+    }
+
+    private async void OnContextLockClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await CompressArchiveSelectionAsync(item, sevenZip: true, locked: true);
+    }
+
+    private ArchiveItem? GetContextItem(object sender) =>
+        (sender as MenuFlyoutItem)?.CommandParameter as ArchiveItem;
+
+    private string[] GetContextSelection(ArchiveItem contextItem)
+    {
+        var selected = EntriesView.SelectedItems.OfType<ArchiveItem>()
+            .Select(item => item.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (!selected.Contains(contextItem.Key, StringComparer.OrdinalIgnoreCase))
+            selected = [contextItem.Key];
+        return selected.ToArray();
+    }
+
+    private async Task<string?> PromptPasswordAsync(string title, string message)
+    {
+        var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entry = new Entry
+        {
+            Placeholder = "Enter password",
+            IsPassword = true,
+            Keyboard = Keyboard.Password,
+            ReturnType = ReturnType.Done,
+            TextColor = Color.FromArgb("#F3EBDD"),
+            PlaceholderColor = Color.FromArgb("#9B8A73"),
+            BackgroundColor = Color.FromArgb("#211A13")
+        };
+
+        var cancel = new Button
+        {
+            Text = "Cancel",
+            BackgroundColor = Color.FromArgb("#30251B"),
+            TextColor = Color.FromArgb("#E7DCC9"),
+            CornerRadius = 10
+        };
+        var confirm = new Button
+        {
+            Text = "Continue",
+            BackgroundColor = Color.FromArgb("#B8752E"),
+            TextColor = Color.FromArgb("#FFF6E8"),
+            CornerRadius = 10
+        };
+
+        var buttons = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitionCollection
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star)
+            },
+            ColumnSpacing = 10
+        };
+        buttons.Add(cancel, 0, 0);
+        buttons.Add(confirm, 1, 0);
+
+        var card = new Border
+        {
+            BackgroundColor = Color.FromArgb("#211A13"),
+            Stroke = Color.FromArgb("#6A5035"),
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 18 },
+            Padding = 20,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 14,
+                Children =
+                {
+                    new Label { Text = title, FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#F5EADB") },
+                    new Label { Text = message, FontSize = 12, TextColor = Color.FromArgb("#C7B79E") },
+                    entry,
+                    buttons
+                }
+            }
+        };
+
+        var page = new ContentPage
+        {
+            BackgroundColor = Color.FromArgb("#AA000000"),
+            Content = new Grid
+            {
+                Padding = 22,
+                VerticalOptions = LayoutOptions.Center,
+                HorizontalOptions = LayoutOptions.Center,
+                Children = { card }
+            }
+        };
+
+        async Task FinishAsync(string? value)
+        {
+            if (result.Task.IsCompleted) return;
+            result.TrySetResult(value);
+            try { await Navigation.PopModalAsync(); } catch { }
+        }
+
+        cancel.Clicked += async (_, _) => await FinishAsync(null);
+        confirm.Clicked += async (_, _) => await FinishAsync(entry.Text);
+        entry.Completed += async (_, _) => await FinishAsync(entry.Text);
+        page.Disappearing += (_, _) => result.TrySetResult(null);
+
+        await Navigation.PushModalAsync(page);
+        return await result.Task;
+    }
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e) => ApplyFilter(e.NewTextValue);
+
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        VisibleCountLabel.Text = $"{_visibleItems.Count} items · {e.CurrentSelection.Count} selected";
     }
 
     private void ApplyFilter(string? query)
@@ -308,10 +654,15 @@ public partial class MainPage : ContentPage
             item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
             item.RelativePath.Contains(term, StringComparison.OrdinalIgnoreCase) ||
             item.TypeText.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+
         _visibleItems.Clear();
         foreach (var item in filtered) _visibleItems.Add(item);
         VisibleCountLabel.Text = $"{_visibleItems.Count} items";
     }
+
+    private IProgress<(int Percent, string Label)> CreateProgress() =>
+        new Progress<(int Percent, string Label)>(value =>
+            MainThread.BeginInvokeOnMainThread(() => UpdateProgress(value.Percent, value.Label)));
 
     private void SetBusy(bool busy, string status)
     {
@@ -320,7 +671,11 @@ public partial class MainPage : ContentPage
         {
             StatusLabel.Text = status;
             TaskProgress.IsVisible = busy;
-            if (!busy) { TaskProgress.Progress = 0; ProgressLabel.Text = string.Empty; }
+            if (!busy)
+            {
+                TaskProgress.Progress = 0;
+                ProgressLabel.Text = string.Empty;
+            }
         });
     }
 
@@ -335,7 +690,8 @@ public partial class MainPage : ContentPage
     {
         for (Exception? current = error; current is not null; current = current.InnerException)
         {
-            if (current is CryptographicException) return true;
+            if (current is CryptographicException ||
+                current.GetType().Name.Contains("DataError", StringComparison.OrdinalIgnoreCase)) return true;
             if (current.Message.Contains("password", StringComparison.OrdinalIgnoreCase) ||
                 current.Message.Contains("encrypted", StringComparison.OrdinalIgnoreCase) ||
                 current.Message.Contains("decrypt", StringComparison.OrdinalIgnoreCase)) return true;
@@ -351,7 +707,24 @@ public partial class MainPage : ContentPage
         if (lower.EndsWith(".tar.gz") || lower.EndsWith(".tgz")) return "TAR.GZ";
         if (lower.EndsWith(".tar")) return "TAR";
         if (lower.EndsWith(".gz")) return "GZIP";
+        if (lower.EndsWith(".bz2")) return "BZIP2";
+        if (lower.EndsWith(".xz")) return "XZ";
         if (lower.EndsWith(".zip")) return "ZIP";
         return Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
+    }
+
+    private static bool IsInsideNZipCache(string path) =>
+        path.StartsWith(FileSystem.CacheDirectory, StringComparison.OrdinalIgnoreCase);
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Temporary archive work is best-effort cleanup.
+        }
     }
 }
