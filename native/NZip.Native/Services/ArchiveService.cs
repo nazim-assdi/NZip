@@ -2,6 +2,7 @@ using System.Text;
 using NZip.Native.Models;
 using SharpCompress.Archives;
 using SharpCompress.Common;
+using SharpCompress.Common.Zip;
 using SharpCompress.Readers;
 using SharpCompress.Writers;
 using SharpCompress.Writers.SevenZip;
@@ -167,13 +168,14 @@ public sealed class ArchiveService
         }
         else
         {
-            if (!string.IsNullOrWhiteSpace(password))
-                throw new NotSupportedException("Password-protected ZIP creation is not enabled. Use locked 7Z (AES-256).");
-
             var options = new ZipWriterOptions(CompressionType.Deflate)
             {
                 CompressionLevel = 6,
-                UseZip64 = true
+                UseZip64 = true,
+                Password = string.IsNullOrWhiteSpace(password) ? null : password,
+                EncryptionType = string.IsNullOrWhiteSpace(password)
+                    ? ZipEncryptionType.None
+                    : ZipEncryptionType.Aes256
             };
             writer = WriterFactory.OpenWriter(output, ArchiveType.Zip, options);
         }
