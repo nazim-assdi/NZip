@@ -1,45 +1,44 @@
-# NZip Native
+# NZip — Native Archive Manager
 
-NZip is being rebuilt as a native archive manager for Windows and Android.
+NZip is an offline-first archive utility built as a native application for Windows and Android.
 
-The shipping application is a .NET MAUI 11 application using native WinUI 3 controls on Windows and native Android controls on Android. It does not use a browser, Chromium, Electron, WebView, or an AI service.
+- **Windows:** .NET MAUI with native WinUI 3 controls; the Windows installer contains a self-contained desktop application.
+- **Android:** native Android app built from the same .NET MAUI codebase.
+- **No browser engine:** no React/Vite frontend, Chromium, Electron, WebView, or browser shell.
+- **Local-only:** archive reading, creation, encryption, and extraction happen on the device. NZip does not upload files or call cloud/AI services.
 
-## Archive capabilities
+## Core features
 
-- Open RAR, RAR5, 7Z, ZIP, TAR and common compressed TAR/GZIP archives through SharpCompress.
-- Browse archive entries, sizes, timestamps and encryption state.
-- Extract all or selected entries to a user-selected folder.
-- Test archive contents by decompressing entries and checking available checksums.
-- Create standard ZIP archives.
-- Create 7Z archives using LZMA2 compression.
-- Preview small text files.
-- Open archives passed from Windows Explorer or Android file managers.
-- Register NZip in Windows Open with / Default Apps for ZIP, RAR, 7Z, TAR, GZIP, BZIP2 and XZ associations.
-- Offer Android open-with handling for common archive MIME types.
-- Keep archive processing on the local device. NZip does not upload files.
+- Open and browse ZIP, RAR/RAR5, 7Z, TAR, GZIP, BZIP2 and XZ archives.
+- Extract all, selected files, a single file, or one folder only.
+- Safe path validation prevents archive entries from escaping the chosen destination.
+- Test archives by decompressing their readable entries and validating available checksums.
+- Create ZIP and 7Z archives from selected files or entire folders, preserving relative folder paths.
+- Create password-protected **7Z AES-256** archives with header/file-name encryption.
+- Windows right-click menu on archive entries: open/preview, extract only this item/folder, extract here, compress to ZIP/7Z, or create a locked 7Z.
+- Android file-manager “Open with” support for common archive types.
+- Warm dark, eye-comfort interface that adapts to narrow phone screens.
 
-RAR is a proprietary, closed compression format. NZip reads and extracts RAR archives but does not create RAR files. It creates ZIP and 7Z archives instead.
-
-## File associations
-
-The Windows installer registers NZip as an available handler for common archive extensions. Windows 10/11 protects the user's default-app choice, so setup does not silently replace another app. After installation, open **Settings → Apps → Default apps**, choose the `.zip` file type, and select **NZip**. You can also right-click a ZIP file and choose **Open with → NZip**. Android exposes NZip in the system Open with picker for supported archive MIME types; the system may remember it as the preferred app after you choose Always.
+RAR is a closed/proprietary archive format. NZip can open and extract RAR/RAR5 files, but it does not create RAR files. For new archives use ZIP or 7Z; use locked 7Z for password protection.
 
 ## Native project
 
-Project: native/NZip.Native/NZip.Native.csproj
+Project: `native/NZip.Native/NZip.Native.csproj`
 
-Requirements: .NET 11 SDK, .NET MAUI 11 workload, Android SDK for Android builds, and Visual Studio 2026 with MAUI/WinUI support for local Windows development.
+Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. The archive engine is SharpCompress. 7Z AES-256 creation uses the 0.51.0-beta2 writer API because the previous 0.50.x writer did not expose encrypted 7Z creation.
 
 ## Build
 
-Windows self-contained application: install MAUI workload, then publish the Windows target with RuntimeIdentifierOverride=win-x64, WindowsPackageType=None and WindowsAppSDKSelfContained=true. The GitHub workflow wraps the published files in NZip-Setup-x64.exe.
+GitHub Actions workflow: `.github/workflows/native-build.yml`
 
-Android installable development APK: install the maui-android workload and build the net11.0-android target in Debug configuration with AndroidPackageFormat=apk.
+- Windows x64: self-contained native app packaged as `NZip-Setup-x64.exe`.
+- Android: debug-signed installable APK, including ARM32, ARM64 and x64 ABIs.
 
-## GitHub Actions artifacts
+The Windows installer registers NZip as an available archive handler. Windows still requires the user to select NZip as the default app in Default Apps settings; the installer does not override another app's preference.
 
-The NZip Native Builds workflow publishes NZip-Setup-x64.exe and NZip-Android.apk. The Android artifact is debug-signed for device testing. A production APK/AAB for Play Store or stable in-place updates should be signed with a private release keystore owned by the publisher.
+## Security notes
 
-## Security and attribution
-
-Archive paths are validated before extraction. Solid RAR and 7Z archives are processed sequentially for better extraction performance. NZip is an independent product and does not include WinRAR source code, proprietary artwork or trademarks.
+- Extraction validates every archive path and prevents path traversal.
+- Password-protected 7Z archives use AES-256 and hide the file listing/header.
+- Passwords are held in memory only for the active operation; they are not stored or transmitted.
+- NZip is an independent implementation and does not include WinRAR source code, proprietary artwork, or trademarks.
