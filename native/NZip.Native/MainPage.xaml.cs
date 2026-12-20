@@ -27,7 +27,25 @@ public partial class MainPage : ContentPage
     {
         base.OnAppearing();
 #if WINDOWS
-        var externalPath = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists);
+        var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        var folderCommand = Array.FindIndex(args, item =>
+            string.Equals(item, "--compress-folder", StringComparison.OrdinalIgnoreCase));
+        if (folderCommand >= 0 && folderCommand + 1 < args.Length)
+        {
+            var folderPath = args[folderCommand + 1];
+            if (Directory.Exists(folderPath))
+            {
+                var formatIndex = Array.FindIndex(args, item =>
+                    string.Equals(item, "--format", StringComparison.OrdinalIgnoreCase));
+                var sevenZip = formatIndex >= 0 && formatIndex + 1 < args.Length &&
+                    string.Equals(args[formatIndex + 1], "7z", StringComparison.OrdinalIgnoreCase);
+                var locked = args.Any(item => string.Equals(item, "--lock", StringComparison.OrdinalIgnoreCase));
+                await CreateFromFolderPathAsync(folderPath, sevenZip, locked);
+                return;
+            }
+        }
+
+        var externalPath = args.FirstOrDefault(File.Exists);
         if (!string.IsNullOrWhiteSpace(externalPath) &&
             !string.Equals(externalPath, _lastExternalArchivePath, StringComparison.OrdinalIgnoreCase))
         {
@@ -344,7 +362,19 @@ public partial class MainPage : ContentPage
                 return;
             }
 
-            var sourceFolder = folder.Folder.Path;
+            await CreateFromFolderPathAsync(folder.Folder.Path, sevenZip, locked);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Folder compression failed.");
+            await DisplayAlert("Compress folder", ex.Message, "Close");
+        }
+    }
+
+    private async Task CreateFromFolderPathAsync(string sourceFolder, bool sevenZip, bool locked)
+    {
+        try
+        {
             var files = Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories)
                 .Where(path => !IsInsideNZipCache(path))
                 .ToList();
