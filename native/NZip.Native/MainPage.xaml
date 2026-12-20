@@ -93,10 +93,13 @@
         <FlexLayout x:Name="ActionsPanel" Grid.Row="1" Direction="Row" Wrap="Wrap"
             AlignItems="Center" JustifyContent="Start">
             <Button Text="Archive" Clicked="OnOpenClicked" Style="{StaticResource PrimaryButton}" />
+            <Button Text="Open" Clicked="OnOpenSelectedClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Open With" Clicked="OnOpenWithSelectedClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Extract To" Clicked="OnExtractClicked" Style="{StaticResource ExtractButton}" />
             <Button Text="Create" Clicked="OnCompressClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Test" Clicked="OnTestClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="View" Clicked="OnPreviewClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Edit Copy" Clicked="OnEditCopyClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Find" Clicked="OnFindClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Virus Scan" Clicked="OnVirusScanClicked" Style="{StaticResource ToolbarButton}" /> 
             <Button Text="Info" Clicked="OnInfoClicked" Style="{StaticResource ToolbarButton}" />
@@ -163,6 +166,8 @@
                                             Clicked="OnContextOpenClicked" />
                                         <MenuFlyoutItem Text="Open with…" CommandParameter="{Binding .}"
                                             Clicked="OnContextOpenWithClicked" />
+                                        <MenuFlyoutItem Text="Edit a copy…" CommandParameter="{Binding .}"
+                                            Clicked="OnContextEditCopyClicked" />
                                         <MenuFlyoutItem Text="View / Preview in NZip" CommandParameter="{Binding .}"
                                             Clicked="OnContextPreviewClicked" />
                                         <MenuFlyoutItem Text="Scan for viruses (Microsoft Defender)" CommandParameter="{Binding .}"

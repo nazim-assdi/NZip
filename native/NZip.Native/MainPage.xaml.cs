@@ -762,14 +762,19 @@ public partial class MainPage : ContentPage
         var imageTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
         var textTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { ".txt", ".md", ".log", ".csv", ".json", ".xml", ".html", ".htm", ".css",
-              ".js", ".ts", ".cs", ".py", ".sql", ".ini", ".cfg", ".yaml", ".yml",
-              ".toml", ".sh", ".bat", ".ps1", ".java", ".kt", ".c", ".cpp", ".h",
-              ".properties", ".env" };
+            { ".txt", ".md", ".markdown", ".rst", ".log", ".csv", ".tsv", ".json", ".jsonl",
+              ".xml", ".html", ".htm", ".css", ".scss", ".less", ".js", ".jsx", ".ts", ".tsx",
+              ".cs", ".fs", ".vb", ".py", ".pyw", ".sql", ".ini", ".cfg", ".conf", ".yaml",
+              ".yml", ".toml", ".sh", ".bash", ".zsh", ".bat", ".cmd", ".ps1", ".java",
+              ".kt", ".kts", ".c", ".cc", ".cpp", ".h", ".hpp", ".go", ".rs", ".php",
+              ".rb", ".swift", ".dart", ".properties", ".env", ".gitignore", ".dockerfile",
+              ".makefile", ".tex", ".bib", ".rst", ".gradle", ".cmake" };
 
         if (!imageTypes.Contains(extension) && !textTypes.Contains(extension))
         {
-            await OpenExternalEntryAsync(item);
+            await DisplayAlert("Preview not available",
+                $"{item.Name} cannot be previewed inside NZip. Use Open or Open with to launch it in an installed application.",
+                "Close");
             return;
         }
 
@@ -911,6 +916,60 @@ public partial class MainPage : ContentPage
     {
         var item = GetContextItem(sender);
         if (item is not null) await OpenArchiveEntryAsync(item);
+    }
+
+    private ArchiveItem? GetSelectedEntry()
+    {
+        return EntriesView.SelectedItems.OfType<ArchiveItem>().FirstOrDefault();
+    }
+
+    private async void OnOpenSelectedClicked(object sender, EventArgs e)
+    {
+        var item = GetSelectedEntry();
+        if (item is null)
+        {
+            await DisplayAlert("Open", "Select a file or folder in the archive first.", "Close");
+            return;
+        }
+        await OpenArchiveEntryAsync(item);
+    }
+
+    private async void OnOpenWithSelectedClicked(object sender, EventArgs e)
+    {
+        var item = GetSelectedEntry();
+        if (item is null)
+        {
+            await DisplayAlert("Open with", "Select a file in the archive first.", "Close");
+            return;
+        }
+        if (item.IsDirectory)
+        {
+            EnterFolder(item);
+            return;
+        }
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
+            return;
+        }
+        await OpenExternalEntryAsync(item, chooseApp: true);
+    }
+
+    private async void OnEditCopyClicked(object sender, EventArgs e)
+    {
+        var item = GetSelectedEntry();
+        if (item is null)
+        {
+            await DisplayAlert("Edit copy", "Select a file in the archive first.", "Close");
+            return;
+        }
+        await EditArchiveEntryCopyAsync(item);
+    }
+
+    private async void OnContextEditCopyClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await EditArchiveEntryCopyAsync(item);
     }
 
     private async void OnContextPreviewClicked(object sender, EventArgs e)
@@ -1151,48 +1210,146 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        // Text and images use NZip's viewer; every other file is sent to the
-        // operating system so the registered desktop/mobile app can open it.
-        await PreviewItemAsync(item);
+        // Enter opens ordinary files with their registered desktop/mobile app.
+        // View is a separate command for NZip's internal preview.
+        await OpenExternalEntryAsync(item);
+    }
+
+    private static bool NeedsExecutionWarning(ArchiveItem item)
+    {
+        var extension = Path.GetExtension(item.Name);
+        return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".exe", ".msi", ".com", ".scr", ".bat", ".cmd", ".ps1",
+            ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+            ".reg", ".lnk", ".url"
+        }.Contains(extension);
+    }
+
+    private async Task<bool> ConfirmExternalOpenAsync(ArchiveItem item)
+    {
+        if (!NeedsExecutionWarning(item)) return true;
+        return await DisplayAlert("Open potentially executable file?",
+            $"{item.Name} may run code or open an external location. Only continue if you trust the source.",
+            "Open anyway", "Cancel");
+    }
+
+    private async Task LaunchLocalFileAsync(ArchiveItem item, string path, bool chooseApp = false)
+    {
+#if WINDOWS
+        var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+        var launchOptions = new Windows.System.LauncherOptions
+        {
+            DisplayApplicationPicker = chooseApp
+        };
+        var launched = await Windows.System.Launcher.LaunchFileAsync(file, launchOptions);
+        if (!launched)
+            throw new InvalidOperationException(
+                "Windows could not find an application for this file type. Use Open with… to choose an application.");
+#else
+        var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
+            $"Open {item.Name}",
+            new Microsoft.Maui.Storage.ReadOnlyFile(path));
+        var launched = await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(request);
+        if (!launched)
+            throw new InvalidOperationException("No installed app can open this file type.");
+#endif
+        SetBusy(false, chooseApp
+            ? $"Choose an app for {item.Name}."
+            : $"Opened {item.Name} with its associated app.");
     }
 
     private async Task OpenExternalEntryAsync(ArchiveItem item, bool chooseApp = false)
     {
+        if (item.IsDirectory)
+        {
+            EnterFolder(item);
+            return;
+        }
+
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
+            return;
+        }
+
+        if (!await ConfirmExternalOpenAsync(item)) return;
+
         try
         {
             var path = await ExtractEntryToCacheAsync(item);
             if (string.IsNullOrWhiteSpace(path)) return;
-
-#if WINDOWS
-            // Use Windows' native file-association launcher. When requested,
-            // show the system Open With picker rather than guessing an app.
-            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
-            var launchOptions = new Windows.System.LauncherOptions
-            {
-                DisplayApplicationPicker = chooseApp
-            };
-            var opened = await Windows.System.Launcher.LaunchFileAsync(file, launchOptions);
-            if (!opened)
-                throw new InvalidOperationException(
-                    "Windows could not launch this file type. For executable/script files, Windows may block direct launching from another app.");
-#else
-            var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
-                $"Open {item.Name}",
-                new Microsoft.Maui.Storage.ReadOnlyFile(path));
-            var opened = await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(request);
-            if (!opened)
-                throw new InvalidOperationException("No installed app can open this file type.");
-#endif
-            SetBusy(false, chooseApp
-                ? $"Choose an app for {item.Name}."
-                : $"Opened {item.Name} with its associated app.");
+            await LaunchLocalFileAsync(item, path, chooseApp);
         }
         catch (Exception ex)
         {
             SetBusy(false, "Could not open the selected file.");
             await DisplayAlert("Open file",
-                $"Windows/Android could not find an application for this file, or the file could not be extracted.\\n\\n{ex.Message}",
+                $"The file could not be extracted or launched.\\n\\n{ex.Message}",
                 "Close");
+        }
+    }
+
+    private async Task EditArchiveEntryCopyAsync(ArchiveItem item)
+    {
+        if (item.IsDirectory)
+        {
+            await DisplayAlert("Edit copy", "Choose a file, not a folder.", "Close");
+            return;
+        }
+        if (IsArchiveEntry(item))
+        {
+            await OpenNestedArchiveAsync(item);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        if (!await ConfirmExternalOpenAsync(item)) return;
+        if (!await EnsurePasswordForEntriesAsync([item.Key])) return;
+
+        var picked = await FolderPicker.Default.PickAsync();
+        if (!picked.IsSuccessful)
+        {
+            if (picked.Exception is not null)
+                await DisplayAlert("Choose destination", picked.Exception.Message, "Close");
+            return;
+        }
+
+        var root = Path.GetFullPath(picked.Folder.Path);
+        var relative = item.RelativePath.Replace('/', Path.DirectorySeparatorChar)
+            .Replace('\\', Path.DirectorySeparatorChar);
+        var target = Path.GetFullPath(Path.Combine(root, relative));
+        var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            await DisplayAlert("Edit copy", "The archive entry has an unsafe path.", "Close");
+            return;
+        }
+
+        if (File.Exists(target) &&
+            !await DisplayAlert("Replace existing file?",
+                $"A file named {Path.GetFileName(target)} already exists in the destination. Replace it?",
+                "Replace", "Cancel"))
+            return;
+
+        try
+        {
+            SetBusy(true, $"Extracting editable copy: {item.Name}…");
+            var progress = CreateProgress();
+            await Task.Run(() => _archiveService.Extract(_archivePath, root, [item.Key],
+                _archivePassword, (percent, label) => progress.Report((percent, label))));
+            if (!File.Exists(target))
+                throw new FileNotFoundException("The editable copy was not created.", target);
+
+            SetBusy(false, $"Editable copy ready: {item.Name}");
+            await LaunchLocalFileAsync(item, target);
+            await DisplayAlert("Edit copy",
+                $"A separate copy was opened. Saving changes will update this extracted copy, not the original archive.\\n\\n{target}",
+                "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not create editable copy.");
+            await DisplayAlert("Edit copy error", ex.Message, "Close");
         }
     }
 

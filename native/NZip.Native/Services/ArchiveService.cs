@@ -140,10 +140,61 @@ public sealed class ArchiveService
             memory.Write(buffer, 0, read);
         }
         var bytes = memory.ToArray();
-        if (bytes.AsSpan().Contains((byte)0)) return "This file appears to be binary and cannot be previewed as plain text.";
-        var text = Encoding.UTF8.GetString(bytes);
-        if (source.ReadByte() != -1 || bytes.Length > maxBytes) text += Environment.NewLine + Environment.NewLine + "[Preview truncated]";
+        if (LooksBinary(bytes))
+            return "This file appears to contain binary data and cannot be previewed as plain text.";
+
+        var text = DecodeText(bytes);
+        if (source.ReadByte() != -1 || bytes.Length > maxBytes)
+            text += Environment.NewLine + Environment.NewLine + "[Preview truncated]";
         return text;
+    }
+
+    private static bool LooksBinary(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty) return false;
+        if (bytes.Contains((byte)0)) return true;
+
+        var sampleLength = Math.Min(bytes.Length, 8192);
+        var controlCount = 0;
+        for (var index = 0; index < sampleLength; index++)
+        {
+            var value = bytes[index];
+            if (value < 0x20 && value is not (0x09 or 0x0A or 0x0C or 0x0D))
+                controlCount++;
+        }
+
+        return controlCount > sampleLength / 20;
+    }
+
+    private static string DecodeText(byte[] bytes)
+    {
+        if (bytes.Length >= 4 &&
+            bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
+            return new UTF32Encoding(bigEndian: true, byteOrderMark: true).GetString(bytes);
+
+        if (bytes.Length >= 4 &&
+            bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
+            return new UTF32Encoding(bigEndian: false, byteOrderMark: true).GetString(bytes);
+
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+
+        try
+        {
+            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
+                .GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            // A number of legacy text documents in archives use Windows-1252.
+            return Encoding.Latin1.GetString(bytes);
+        }
     }
 
     public void CreateArchive(IReadOnlyList<string> sourceFiles, string outputPath, bool sevenZip,
