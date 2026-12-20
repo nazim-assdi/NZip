@@ -1,5 +1,5 @@
 #define MyAppName "NZip"
-#define MyAppVersion "2.2.1"
+#define MyAppVersion "2.2.2"
 #ifndef SourceDir
   #define SourceDir "publish"
 #endif
@@ -94,6 +94,81 @@ Root: HKCU; Subkey: "Software\Classes\*\shell\NZipCompress7z\command"; ValueType
 Root: HKCU; Subkey: "Software\Classes\*\shell\NZipLock7z"; ValueType: string; ValueName: ""; ValueData: "Compress and lock to 7Z with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\*\shell\NZipLock7z"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\*\shell\NZipLock7z\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --compress-file ""%1"" --format 7z --lock"; Tasks: archiveassoc
+
+
+; Archive actions for Windows Explorer, independent of the current default app.
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.rar\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gz\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.bz2\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipOpen"; ValueType: string; ValueName: ""; ValueData: "Open with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipOpen"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipOpen\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --open-archive ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractHere"; ValueType: string; ValueName: ""; ValueData: "Extract Here with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractHere"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractHere\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-here ""%1"""; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
 
 [Run]
 Filename: "{app}\NZip.Native.exe"; Description: "Launch NZip"; Flags: postinstall nowait skipifsilent
