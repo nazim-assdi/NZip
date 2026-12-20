@@ -1,6 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#315FE8"/>
-  <path d="M34 26h39l21 21v55H34z" fill="#fff"/>
-  <path d="M73 26v22h21" fill="#dfe8ff"/>
-  <path d="M49 54h35M49 68h35M49 82h27" stroke="#315FE8" stroke-width="7" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="folderBack" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7BF63"/><stop offset=".48" stop-color="#D88735"/><stop offset="1" stop-color="#8B4B24"/>
+    </linearGradient>
+    <linearGradient id="folderFront" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#FFE08A"/><stop offset=".28" stop-color="#E9A13E"/><stop offset=".72" stop-color="#C8762C"/><stop offset="1" stop-color="#7D3E20"/>
+    </linearGradient>
+    <linearGradient id="folderSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9A4F23"/><stop offset=".5" stop-color="#D27B2D"/><stop offset="1" stop-color="#73371C"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#FFF9EB"/><stop offset="1" stop-color="#C8B89F"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5D6266"/><stop offset=".24" stop-color="#F5F3E9"/><stop offset=".5" stop-color="#8A9195"/><stop offset=".76" stop-color="#F7F5EA"/><stop offset="1" stop-color="#555B60"/>
+    </linearGradient>
+    <linearGradient id="pull" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFDF3"/><stop offset=".42" stop-color="#B4B9B8"/><stop offset=".72" stop-color="#687075"/><stop offset="1" stop-color="#E5E2D7"/>
+    </linearGradient>
+  </defs>
+  <!-- Transparent canvas; warm dimensional folder silhouette -->
+  <path d="M13 37Q13 28 23 28h28l12 13h42q10 0 10 10v49q0 9-10 9H22q-9 0-9-10z" fill="url(#folderBack)" stroke="#6E3C21" stroke-width="2"/>
+  <path d="M18 48q0-8 9-8h79q9 0 9 9v54q0 8-9 8H22q-9 0-9-9z" fill="url(#paper)" stroke="#8D7152" stroke-width="1.5"/>
+  <path d="M27 48h66l10 10H27z" fill="#FFF8E9" opacity=".75"/>
+  <path d="M12 57q0-10 10-10h82q10 0 10 10v45q0 10-10 10H22q-10 0-10-10z" fill="url(#folderFront)" stroke="#86451F" stroke-width="2"/>
+  <path d="M15 59q0-8 8-8h79" fill="none" stroke="#FFF0B5" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  <path d="M105 55v48q0 7-7 8h-7q10-11 10-24V58z" fill="url(#folderSide)" opacity=".75"/>
+  <!-- Zipper rail -->
+  <path d="M66 53v62" stroke="#613A28" stroke-width="8" stroke-linecap="round" opacity=".72"/>
+  <path d="M66 53v62" stroke="url(#metal)" stroke-width="4.5" stroke-linecap="round"/>
+  <g fill="url(#metal)" stroke="#54595D" stroke-width=".75">
+    <rect x="59" y="54" width="14" height="4.5" rx="1.2"/>
+    <rect x="58" y="62" width="16" height="4.5" rx="1.2"/>
+    <rect x="59" y="70" width="14" height="4.5" rx="1.2"/>
+    <rect x="58" y="78" width="16" height="4.5" rx="1.2"/>
+    <rect x="59" y="86" width="14" height="4.5" rx="1.2"/>
+    <rect x="58" y="94" width="16" height="4.5" rx="1.2"/>
+    <rect x="59" y="102" width="14" height="4.5" rx="1.2"/>
+    <rect x="58" y="110" width="16" height="4.5" rx="1.2"/>
+  </g>
+  <!-- Zipper slider and pull -->
+  <path d="M61 68q0-4 5-4h2q5 0 5 5v12q0 5-5 5h-2q-5 0-5-5z" fill="url(#metal)" stroke="#4B5054" stroke-width="1.1"/>
+  <path d="M64 76h5v10q7 5 7 13v11q0 9-9 9h-3q-9 0-9-9V99q0-8 9-13z" fill="url(#pull)" stroke="#454B50" stroke-width="1.4"/>
+  <path d="M63 99q0-4 4-4t4 4v9q0 4-4 4t-4-4z" fill="#674C34" stroke="#E8E5D8" stroke-width="1"/>
+  <path d="M64 78h3" stroke="#FFF" stroke-width="1.5" stroke-linecap="round" opacity=".8"/>
 </svg>
