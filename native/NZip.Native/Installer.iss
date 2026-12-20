@@ -1,5 +1,5 @@
 #define MyAppName "NZip"
-#define MyAppVersion "2.2.2"
+#define MyAppVersion "2.2.3"
 #ifndef SourceDir
   #define SourceDir "publish"
 #endif
