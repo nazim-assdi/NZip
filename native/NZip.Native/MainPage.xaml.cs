@@ -961,7 +961,9 @@ public partial class MainPage : ContentPage
             var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
                 $"Open {item.Name}",
                 new Microsoft.Maui.Storage.ReadOnlyFile(path));
-            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(request);
+            var opened = await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(request);
+            if (!opened)
+                throw new InvalidOperationException("No installed app can open this file type.");
             SetBusy(false, $"Opened {item.Name} with your device app.");
         }
         catch (Exception ex)
