@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
 jobs:
   windows-installer:
     name: Windows x64 installer
@@ -20,7 +21,7 @@ jobs:
           dotnet-version: 11.0.x
       - name: Install MAUI workload
         run: dotnet workload install maui-windows
-      - name: Restore
+      - name: Restore Windows runtime
         run: dotnet restore native/NZip.Native/NZip.Native.csproj -p:TargetFramework=net11.0-windows10.0.19041.0 -r win-x64
       - name: Publish self-contained Windows app
         shell: pwsh
@@ -40,6 +41,13 @@ jobs:
           $compiler = Join-Path $programFilesX86 "Inno Setup 6\ISCC.exe"
           & $compiler "/DSourceDir=$source" "/DOutputDir=$output" "native/NZip.Native/Installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installer exists
+        shell: pwsh
+        run: |
+          $installer = "artifacts/windows/NZip-Setup-x64.exe"
+          if (!(Test-Path $installer) -or (Get-Item $installer).Length -lt 1000000) {
+            throw "The Windows installer is missing or unexpectedly small."
+          }
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
@@ -47,6 +55,7 @@ jobs:
           path: artifacts/windows/NZip-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14
+
   android-apk:
     name: Android APK
     runs-on: ubuntu-latest
@@ -57,30 +66,22 @@ jobs:
           dotnet-version: 11.0.x
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
-      - name: Build installable Android debug APK
+      - name: Build Android APK
         run: dotnet build native/NZip.Native/NZip.Native.csproj -f net11.0-android -c Debug -p:AndroidPackageFormat=apk
       - name: Collect and verify signed APK
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artifacts/android
-          mapfile -t signed_apks < <(find native/NZip.Native/bin/Debug/net11.0-android -type f -name "*-Signed.apk")
-          if [ "${#signed_apks[@]}" -ne 1 ]; then
-            echo "Expected exactly one signed APK; found ${#signed_apks[@]}."
-            find native/NZip.Native/bin/Debug/net11.0-android -type f -name "*.apk" -print
+          apk=$(find native/NZip.Native/bin/Debug/net11.0-android -type f -name '*-Signed.apk' -print -quit)
+          if [ -z "$apk" ]; then
+            echo "No signed APK was produced."
+            find native/NZip.Native/bin/Debug/net11.0-android -type f -name '*.apk' -print
             exit 1
           fi
-          cp "${signed_apks[0]}" artifacts/android/NZip-Android.apk
+          cp "$apk" artifacts/android/NZip-Android.apk
           test -s artifacts/android/NZip-Android.apk
-          unzip -l artifacts/android/NZip-Android.apk | grep -Eq 'META-INF/.*\.(RSA|DSA|EC)
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: NZip-Android-APK
-          path: artifacts/android/NZip-Android.apk
-          if-no-files-found: error
-          retention-days: 14
-
+          unzip -l artifacts/android/NZip-Android.apk | grep -Eq 'META-INF/.*\.(RSA|DSA|EC)$'
           jarsigner -verify artifacts/android/NZip-Android.apk
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
