@@ -732,6 +732,7 @@ public partial class MainPage : ContentPage
         for (Exception? current = error; current is not null; current = current.InnerException)
         {
             if (current is CryptographicException ||
+                current.GetType().Name.Contains("CryptographicException", StringComparison.OrdinalIgnoreCase) ||
                 current.GetType().Name.Contains("DataError", StringComparison.OrdinalIgnoreCase)) return true;
             if (current.Message.Contains("password", StringComparison.OrdinalIgnoreCase) ||
                 current.Message.Contains("encrypted", StringComparison.OrdinalIgnoreCase) ||
