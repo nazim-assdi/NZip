@@ -1,6 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="24" fill="#315FE8"/>
-  <path d="M34 26h39l21 21v55H34z" fill="#fff"/>
-  <path d="M73 26v22h21" fill="#dfe8ff"/>
-  <path d="M49 54h35M49 68h35M49 82h27" stroke="#315FE8" stroke-width="7" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE39A"/><stop offset=".35" stop-color="#E7A141"/><stop offset="1" stop-color="#8C4A24"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF9EC"/><stop offset="1" stop-color="#C8B89F"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5B6063"/><stop offset=".3" stop-color="#F7F4EA"/><stop offset=".7" stop-color="#93999A"/><stop offset="1" stop-color="#4F5559"/></linearGradient>
+  </defs>
+  <path d="M12 39q0-10 10-10h29l12 13h43q10 0 10 10v47q0 10-10 10H22q-10 0-10-10z" fill="#914B22"/>
+  <path d="M18 48q0-8 9-8h75q9 0 9 9v45q0 9-9 9H24q-9 0-9-9z" fill="url(#paper)"/>
+  <path d="M12 58q0-10 10-10h82q10 0 10 10v38q0 10-10 10H22q-10 0-10-10z" fill="url(#gold)" stroke="#87461F" stroke-width="2"/>
+  <path d="M66 52v58" stroke="#62402B" stroke-width="7" stroke-linecap="round"/>
+  <path d="M66 52v58" stroke="url(#metal)" stroke-width="4" stroke-linecap="round"/>
+  <g fill="url(#metal)" stroke="#4F5559" stroke-width=".7">
+    <rect x="59" y="55" width="14" height="4.4" rx="1"/><rect x="58" y="63" width="16" height="4.4" rx="1"/>
+    <rect x="59" y="71" width="14" height="4.4" rx="1"/><rect x="58" y="79" width="16" height="4.4" rx="1"/>
+    <rect x="59" y="87" width="14" height="4.4" rx="1"/><rect x="58" y="95" width="16" height="4.4" rx="1"/>
+    <rect x="59" y="103" width="14" height="4.4" rx="1"/>
+  </g>
+  <path d="M61 69q0-5 5-5h2q5 0 5 5v10q0 5-5 5h-2q-5 0-5-5z" fill="url(#metal)" stroke="#4D5256"/>
+  <path d="M64 80h5v9q8 6 8 14v7q0 8-9 8h-2q-9 0-9-8v-8q0-8 7-13z" fill="url(#metal)" stroke="#4D5256" stroke-width="1.3"/>
 </svg>
