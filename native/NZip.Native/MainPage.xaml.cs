@@ -734,23 +734,259 @@ public partial class MainPage : ContentPage
             await DisplayAlert("Preview", "Folders can be extracted from the item menu.", "Close");
             return;
         }
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+
+        var extension = Path.GetExtension(item.Name).ToLowerInvariant();
+        var imageTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
+        var textTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".txt", ".md", ".log", ".csv", ".json", ".xml", ".html", ".htm", ".css",
+              ".js", ".ts", ".cs", ".py", ".sql", ".ini", ".cfg", ".yaml", ".yml",
+              ".toml", ".sh", ".bat", ".ps1", ".java", ".kt", ".c", ".cpp", ".h",
+              ".properties", ".env" };
+
+        if (!imageTypes.Contains(extension) && !textTypes.Contains(extension))
+        {
+            await DisplayAlert("Preview not available",
+                $"{item.Name} does not have an in-app preview yet. Use Open with NZip's device-app option to open it in an installed app.",
+                "Close");
+            return;
+        }
+
         try
         {
-            if (string.IsNullOrWhiteSpace(_archivePath)) return;
-            if (item.IsEncrypted && !await EnsurePasswordForEntriesAsync([item.Key])) return;
-            var text = await Task.Run(() => _archiveService.ReadTextEntry(_archivePath, item.Key, _archivePassword));
-            await DisplayAlert(item.Name, text, "Close");
+            if (imageTypes.Contains(extension))
+            {
+                var imagePath = await ExtractEntryToCacheAsync(item);
+                if (!string.IsNullOrWhiteSpace(imagePath))
+                    await ShowImagePreviewAsync(item.Name, imagePath);
+                return;
+            }
+
+            if (!await EnsurePasswordForEntriesAsync([item.Key])) return;
+            SetBusy(true, $"Loading preview: {item.Name}…");
+            var text = await Task.Run(() =>
+                _archiveService.ReadTextEntry(_archivePath, item.Key, _archivePassword, 1048576));
+            SetBusy(false, $"Preview: {item.Name}");
+            await ShowTextPreviewAsync(item.Name, text);
         }
         catch (Exception ex)
         {
+            SetBusy(false, "Preview unavailable.");
             await DisplayAlert("Preview unavailable", ex.Message, "Close");
         }
+    }
+
+    private async Task ShowImagePreviewAsync(string title, string imagePath)
+    {
+        var close = new Button
+        {
+            Text = "Close",
+            BackgroundColor = Color.FromArgb("#B8752E"),
+            TextColor = Color.FromArgb("#FFF6E8"),
+            CornerRadius = 10,
+            WidthRequest = 100,
+            HorizontalOptions = LayoutOptions.End
+        };
+        var page = new ContentPage
+        {
+            Title = title,
+            BackgroundColor = Color.FromArgb("#17130F"),
+            Content = new Grid
+            {
+                Padding = 14,
+                RowDefinitions = new RowDefinitionCollection
+                {
+                    new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Star)
+                },
+                Children =
+                {
+                    new Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitionCollection
+                        {
+                            new ColumnDefinition(GridLength.Star),
+                            new ColumnDefinition(GridLength.Auto)
+                        },
+                        Children =
+                        {
+                            new Label
+                            {
+                                Text = title,
+                                FontSize = 15,
+                                FontAttributes = FontAttributes.Bold,
+                                TextColor = Color.FromArgb("#F5EADB"),
+                                VerticalOptions = LayoutOptions.Center
+                            },
+                            close
+                        }
+                    },
+                    new Image
+                    {
+                        Source = ImageSource.FromFile(imagePath),
+                        Aspect = Aspect.Fit,
+                        HorizontalOptions = LayoutOptions.Fill,
+                        VerticalOptions = LayoutOptions.Fill
+                    }
+                }
+            }
+        };
+        Grid.SetRow((VisualElement)page.Content.Children[1], 1);
+        close.Clicked += async (_, _) => await Navigation.PopModalAsync();
+        await Navigation.PushModalAsync(page);
+    }
+
+    private async Task ShowTextPreviewAsync(string title, string text)
+    {
+        var close = new Button
+        {
+            Text = "Close",
+            BackgroundColor = Color.FromArgb("#B8752E"),
+            TextColor = Color.FromArgb("#FFF6E8"),
+            CornerRadius = 10,
+            WidthRequest = 100,
+            HorizontalOptions = LayoutOptions.End
+        };
+        var editor = new Editor
+        {
+            Text = text,
+            IsReadOnly = true,
+            AutoSize = EditorAutoSizeOption.Disabled,
+            BackgroundColor = Color.FromArgb("#211A13"),
+            TextColor = Color.FromArgb("#F3EBDD"),
+            FontSize = 13,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill
+        };
+        var page = new ContentPage
+        {
+            Title = title,
+            BackgroundColor = Color.FromArgb("#17130F"),
+            Content = new Grid
+            {
+                Padding = 14,
+                RowDefinitions = new RowDefinitionCollection
+                {
+                    new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Star)
+                },
+                RowSpacing = 10,
+                Children =
+                {
+                    new Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitionCollection
+                        {
+                            new ColumnDefinition(GridLength.Star),
+                            new ColumnDefinition(GridLength.Auto)
+                        },
+                        Children =
+                        {
+                            new Label
+                            {
+                                Text = title,
+                                FontSize = 15,
+                                FontAttributes = FontAttributes.Bold,
+                                TextColor = Color.FromArgb("#F5EADB"),
+                                VerticalOptions = LayoutOptions.Center
+                            },
+                            close
+                        }
+                    },
+                    editor
+                }
+            }
+        };
+        Grid.SetRow((VisualElement)page.Content.Children[1], 1);
+        close.Clicked += async (_, _) => await Navigation.PopModalAsync();
+        await Navigation.PushModalAsync(page);
     }
 
     private async void OnContextOpenClicked(object sender, EventArgs e)
     {
         var item = GetContextItem(sender);
+        if (item is not null) await OpenArchiveEntryAsync(item);
+    }
+
+    private async void OnContextPreviewClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
         if (item is not null) await PreviewItemAsync(item);
+    }
+
+    private async void OnEntryDoubleTapped(object sender, TappedEventArgs e)
+    {
+        if (sender is BindableObject view && view.BindingContext is ArchiveItem item && !item.IsDirectory)
+            await OpenArchiveEntryAsync(item);
+    }
+
+    private async Task<string?> ExtractEntryToCacheAsync(ArchiveItem item)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath))
+            throw new InvalidOperationException("Open an archive first.");
+        if (item.IsDirectory)
+            throw new InvalidOperationException("Select a file, not a folder.");
+
+        if (!await EnsurePasswordForEntriesAsync([item.Key])) return null;
+
+        var tempRoot = Path.Combine(FileSystem.CacheDirectory, "NZip.Opened",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+
+        try
+        {
+            SetBusy(true, $"Preparing {item.Name}…");
+            var progress = CreateProgress();
+            await Task.Run(() => _archiveService.Extract(_archivePath, tempRoot, [item.Key],
+                _archivePassword, (percent, label) => progress.Report((percent, label))));
+
+            var relative = item.RelativePath.Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar);
+            var extractedPath = Path.GetFullPath(Path.Combine(tempRoot, relative));
+            var rootPrefix = Path.GetFullPath(tempRoot).TrimEnd(Path.DirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!extractedPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(extractedPath))
+                throw new InvalidDataException("The selected file could not be prepared safely.");
+
+            SetBusy(false, $"Ready: {item.Name}");
+            return extractedPath;
+        }
+        catch
+        {
+            TryDeleteDirectory(tempRoot);
+            SetBusy(false, "Could not prepare the selected file.");
+            throw;
+        }
+    }
+
+    private async Task OpenArchiveEntryAsync(ArchiveItem item)
+    {
+        if (item.IsDirectory)
+        {
+            await DisplayAlert("Open folder", "Use Extract this item only to extract a folder.", "Close");
+            return;
+        }
+
+        try
+        {
+            var path = await ExtractEntryToCacheAsync(item);
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
+                $"Open {item.Name}",
+                new Microsoft.Maui.Storage.ReadOnlyFile(path));
+            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(request);
+            SetBusy(false, $"Opened {item.Name} with your device app.");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not open the selected file.");
+            await DisplayAlert("Open file", 
+                $"No compatible app may be installed, or the file could not be opened.\\n\\n{ex.Message}",
+                "Close");
+        }
     }
 
     private async void OnContextExtractToClicked(object sender, EventArgs e)
