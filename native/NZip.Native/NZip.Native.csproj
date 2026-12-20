@@ -12,6 +12,7 @@
     <ApplicationId>com.ntech.nzip</ApplicationId>
     <ApplicationDisplayVersion>2.1.0</ApplicationDisplayVersion>
     <ApplicationVersion>3</ApplicationVersion>
+    <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net11.0-android'">android-arm;android-arm64;android-x64</RuntimeIdentifiers>
     <WindowsPackageType>None</WindowsPackageType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
