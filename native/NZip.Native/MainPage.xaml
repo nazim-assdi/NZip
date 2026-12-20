@@ -73,6 +73,7 @@
             <Button Text="Extract" Clicked="OnExtractClicked" Style="{StaticResource ExtractButton}" />
             <Button Text="Compress" Clicked="OnCompressClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Test" Clicked="OnTestClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Preview" Clicked="OnPreviewClicked" Style="{StaticResource ToolbarButton}" />
         </FlexLayout>
 
         <!-- Search and item count -->
