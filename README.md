@@ -14,9 +14,9 @@ NZip is an offline-first archive utility built as a native application for Windo
 - Safe path validation prevents archive entries from escaping the chosen destination.
 - Test archives by decompressing their readable entries and validating available checksums.
 - Create ZIP and 7Z archives from selected files or entire folders, preserving relative folder paths.
-- Create password-protected **7Z AES-256** archives with header/file-name encryption.
+- Create password-protected **ZIP (WinZip AES-256)** and **7Z AES-256** archives. 7Z can also encrypt its header/file names.
 - Windows right-click menu on archive entries: open/preview, extract only this item/folder, extract here, compress to ZIP/7Z, or create a locked 7Z.
-- Windows File Explorer folder right-click verbs: Compress to ZIP, Compress to 7Z, and Compress & Lock to 7Z.
+- Windows File Explorer folder right-click verbs: Compress to ZIP, Compress to 7Z, Compress & Lock to ZIP, and Compress & Lock to 7Z.
 - Android file-manager “Open with” support for common archive types.
 - Warm dark, eye-comfort interface that adapts to narrow phone screens.
 
