@@ -135,6 +135,8 @@
                                                 Clicked="OnContextZipClicked" />
                                             <MenuFlyoutItem Text="Create 7Z" CommandParameter="{Binding .}"
                                                 Clicked="OnContextSevenZipClicked" />
+                                            <MenuFlyoutItem Text="Lock as AES-256 ZIP…" CommandParameter="{Binding .}"
+                                                Clicked="OnContextLockZipClicked" />
                                             <MenuFlyoutItem Text="Lock as AES-256 7Z…" CommandParameter="{Binding .}"
                                                 Clicked="OnContextLockClicked" />
                                         </MenuFlyoutSubItem>
