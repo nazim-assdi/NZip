@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using CommunityToolkit.Maui.Storage;
-using Microsoft.Maui.Controls.Shapes;
 using NZip.Native.Models;
 using NZip.Native.Services;
 
@@ -722,7 +721,7 @@ public partial class MainPage : ContentPage
             BackgroundColor = Color.FromArgb("#211A13"),
             Stroke = Color.FromArgb("#6A5035"),
             StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 18 },
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 },
             Padding = 20,
             Content = new VerticalStackLayout
             {
