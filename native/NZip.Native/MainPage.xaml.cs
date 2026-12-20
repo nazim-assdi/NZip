@@ -1220,7 +1220,8 @@ public partial class MainPage : ContentPage
         var extension = Path.GetExtension(item.Name);
         return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".exe", ".msi", ".com", ".scr", ".bat", ".cmd", ".ps1",
+            ".exe", ".msi", ".msp", ".msu", ".msix", ".msixbundle",
+            ".appx", ".appxbundle", ".com", ".scr", ".bat", ".cmd", ".ps1",
             ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
             ".reg", ".lnk", ".url"
         }.Contains(extension);
@@ -1234,30 +1235,85 @@ public partial class MainPage : ContentPage
             "Open anyway", "Cancel");
     }
 
+    private static bool IsWindowsInstallerFile(string extension) =>
+        new[] { ".exe", ".msi", ".msp", ".msu", ".msix", ".msixbundle", ".appx", ".appxbundle" }
+            .Contains(extension, StringComparer.OrdinalIgnoreCase);
+
     private async Task LaunchLocalFileAsync(ArchiveItem item, string path, bool chooseApp = false)
     {
 #if WINDOWS
+        var extension = Path.GetExtension(path);
+
+        // Route Windows Installer packages through their native installer UI.
+        // This keeps MSI/MSP/MSU installation behaviour consistent with Explorer.
+        if (!chooseApp && extension.Equals(".msi", StringComparison.OrdinalIgnoreCase))
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                UseShellExecute = true,
+                ArgumentList = { "/i", path }
+            });
+            SetBusy(false, $"Started Windows Installer for {item.Name}.");
+            return;
+        }
+        if (!chooseApp && extension.Equals(".msp", StringComparison.OrdinalIgnoreCase))
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                UseShellExecute = true,
+                ArgumentList = { "/p", path }
+            });
+            SetBusy(false, $"Started Windows Installer patch for {item.Name}.");
+            return;
+        }
+        if (!chooseApp && extension.Equals(".msu", StringComparison.OrdinalIgnoreCase))
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "wusa.exe",
+                UseShellExecute = true,
+                ArgumentList = { path }
+            });
+            SetBusy(false, $"Started Windows Update Standalone Installer for {item.Name}.");
+            return;
+        }
+
+        // Use the Windows Shell association first: DOC/DOCX, PDF, images, media,
+        // EXE setup programs and MSIX/AppX packages all go to their registered
+        // Windows application or installer. Do not rename or convert source files.
+        if (!chooseApp)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = path,
+                    UseShellExecute = true,
+                    Verb = "open"
+                });
+                SetBusy(false, IsWindowsInstallerFile(extension)
+                    ? $"Started the Windows installer for {item.Name}."
+                    : $"Opened {item.Name} with its Windows app.");
+                return;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                // No registered handler: fall through to Windows' app picker.
+            }
+        }
+
         var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
         var launchOptions = new Windows.System.LauncherOptions
         {
-            DisplayApplicationPicker = chooseApp
+            DisplayApplicationPicker = true
         };
         var launched = await Windows.System.Launcher.LaunchFileAsync(file, launchOptions);
 
-        // If the default handler is missing, immediately offer Windows' app picker.
-        // This prevents a dead-end error for file types that have no default app.
-        if (!launched && !chooseApp)
-        {
-            var pickerOptions = new Windows.System.LauncherOptions
-            {
-                DisplayApplicationPicker = true
-            };
-            launched = await Windows.System.Launcher.LaunchFileAsync(file, pickerOptions);
-        }
-
         if (!launched)
             throw new InvalidOperationException(
-                "Windows could not open this file. Install a compatible app or use Open with… to select one.");
+                "Windows has no compatible app for this file. Install one, or choose another app in Open with…");
 #else
         var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
             $"Open {item.Name}",
