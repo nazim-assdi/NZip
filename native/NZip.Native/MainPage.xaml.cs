@@ -77,7 +77,7 @@ public partial class MainPage : ContentPage
         HeaderTagline.IsVisible = width >= 390;
         foreach (var button in ActionsPanel.Children.OfType<Button>())
         {
-            button.WidthRequest = compact ? 88 : 112;
+            button.WidthRequest = compact ? Math.Max(124, (width - 32) / 2) : 112;
             button.FontSize = compact ? 11 : 12;
             button.Padding = compact ? new Thickness(10, 8) : new Thickness(15, 10);
         }
