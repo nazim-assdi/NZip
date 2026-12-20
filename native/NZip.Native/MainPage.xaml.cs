@@ -326,9 +326,35 @@ public partial class MainPage : ContentPage
     private async void OnCompressClicked(object sender, EventArgs e)
     {
         if (_busy) return;
+
+        var selectedArchiveItems = EntriesView.SelectedItems.OfType<ArchiveItem>().ToList();
+        if (!string.IsNullOrWhiteSpace(_archivePath) && selectedArchiveItems.Count > 0)
+        {
+            var selectedAction = await DisplayActionSheet("Compress selected entries", "Cancel", null,
+                "ZIP", "Locked ZIP · AES-256", "7Z", "Locked 7Z · AES-256");
+            var selectedItem = selectedArchiveItems[0];
+            switch (selectedAction)
+            {
+                case "ZIP":
+                    await CompressArchiveSelectionAsync(selectedItem, sevenZip: false, locked: false);
+                    break;
+                case "Locked ZIP · AES-256":
+                    await CompressArchiveSelectionAsync(selectedItem, sevenZip: false, locked: true);
+                    break;
+                case "7Z":
+                    await CompressArchiveSelectionAsync(selectedItem, sevenZip: true, locked: false);
+                    break;
+                case "Locked 7Z · AES-256":
+                    await CompressArchiveSelectionAsync(selectedItem, sevenZip: true, locked: true);
+                    break;
+            }
+            return;
+        }
+
         var action = await DisplayActionSheet("Create archive", "Cancel", null,
-            "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP", "Folder → Locked ZIP",
-            "Files → 7Z", "Folder → 7Z", "Folder → Locked 7Z");
+            "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP",
+            "Folder → Locked ZIP", "Files → 7Z", "Folder → 7Z",
+            "Files → Locked 7Z", "Folder → Locked 7Z");
         switch (action)
         {
             case "Files → ZIP":
@@ -348,6 +374,9 @@ public partial class MainPage : ContentPage
                 break;
             case "Folder → 7Z":
                 await CreateFromFolderAsync(sevenZip: true, locked: false);
+                break;
+            case "Files → Locked 7Z":
+                await CreateFromFilesAsync(sevenZip: true, locked: true);
                 break;
             case "Folder → Locked 7Z":
                 await CreateFromFolderAsync(sevenZip: true, locked: true);
@@ -541,13 +570,22 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async void OnContextOpenClicked(object sender, EventArgs e)
+    private async void OnPreviewClicked(object sender, EventArgs e)
     {
-        var item = GetContextItem(sender);
-        if (item is null) return;
+        var item = EntriesView.SelectedItems.OfType<ArchiveItem>().FirstOrDefault();
+        if (item is null)
+        {
+            await DisplayAlert("Preview", "Select one file in the archive first.", "Close");
+            return;
+        }
+        await PreviewItemAsync(item);
+    }
+
+    private async Task PreviewItemAsync(ArchiveItem item)
+    {
         if (item.IsDirectory)
         {
-            await ExtractContextItemAsync(item, chooseFolder: true);
+            await DisplayAlert("Preview", "Folders can be extracted from the item menu.", "Close");
             return;
         }
         try
@@ -561,6 +599,12 @@ public partial class MainPage : ContentPage
         {
             await DisplayAlert("Preview unavailable", ex.Message, "Close");
         }
+    }
+
+    private async void OnContextOpenClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await PreviewItemAsync(item);
     }
 
     private async void OnContextExtractToClicked(object sender, EventArgs e)
