@@ -815,7 +815,7 @@ public partial class MainPage : ContentPage
         var image = new Image
         {
             Source = ImageSource.FromFile(imagePath),
-            Aspect = Aspect.Fit,
+            Aspect = Aspect.AspectFit,
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Fill
         };
