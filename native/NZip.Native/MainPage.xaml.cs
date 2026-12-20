@@ -63,6 +63,32 @@ public partial class MainPage : ContentPage
             }
         }
 
+        var openArchiveCommand = Array.FindIndex(args, item =>
+            string.Equals(item, "--open-archive", StringComparison.OrdinalIgnoreCase));
+        if (openArchiveCommand >= 0 && openArchiveCommand + 1 < args.Length)
+        {
+            var archivePath = args[openArchiveCommand + 1];
+            if (File.Exists(archivePath))
+                await OpenArchivePathAsync(archivePath, Path.GetFileName(archivePath));
+            return;
+        }
+
+        var extractHereCommand = Array.FindIndex(args, item =>
+            string.Equals(item, "--extract-here", StringComparison.OrdinalIgnoreCase));
+        if (extractHereCommand >= 0 && extractHereCommand + 1 < args.Length)
+        {
+            await ExtractArchiveFromExplorerAsync(args[extractHereCommand + 1], intoArchiveFolder: false);
+            return;
+        }
+
+        var extractToFolderCommand = Array.FindIndex(args, item =>
+            string.Equals(item, "--extract-to-folder", StringComparison.OrdinalIgnoreCase));
+        if (extractToFolderCommand >= 0 && extractToFolderCommand + 1 < args.Length)
+        {
+            await ExtractArchiveFromExplorerAsync(args[extractToFolderCommand + 1], intoArchiveFolder: true);
+            return;
+        }
+
         var externalPath = args.FirstOrDefault(File.Exists);
         if (!string.IsNullOrWhiteSpace(externalPath) &&
             !string.Equals(externalPath, _lastExternalArchivePath, StringComparison.OrdinalIgnoreCase))
@@ -483,6 +509,92 @@ public partial class MainPage : ContentPage
             SetBusy(false, "Folder compression failed.");
             await DisplayAlert("Compress folder", ex.Message, "Close");
         }
+    }
+
+    private async Task ExtractArchiveFromExplorerAsync(string archivePath, bool intoArchiveFolder)
+    {
+        if (_busy || !File.Exists(archivePath)) return;
+
+        try
+        {
+            archivePath = Path.GetFullPath(archivePath);
+            _archivePath = null;
+            _archivePassword = null;
+            _allItems = [];
+            _visibleItems.Clear();
+
+            await OpenArchivePathAsync(archivePath, Path.GetFileName(archivePath));
+            if (string.IsNullOrWhiteSpace(_archivePath)) return;
+
+            var parent = Path.GetDirectoryName(archivePath);
+            if (string.IsNullOrWhiteSpace(parent))
+                throw new InvalidOperationException("The archive location could not be determined.");
+
+            var destination = intoArchiveFolder
+                ? Path.Combine(parent, GetArchiveFolderName(archivePath))
+                : parent;
+
+            var existingFiles = GetExistingExtractionTargets(destination);
+            if (existingFiles.Count > 0 &&
+                !await DisplayAlert("Files already exist",
+                    $"{existingFiles.Count} file(s) already exist in the extraction location. Replace them?",
+                    "Replace", "Cancel"))
+            {
+                SetBusy(false, "Extraction cancelled.");
+                return;
+            }
+
+            if (!await RunExtractionAsync(archivePath, destination, null,
+                    intoArchiveFolder ? "Extracting to archive folder…" : "Extracting here…"))
+                return;
+
+            SetBusy(false, "Extraction completed.");
+            await DisplayAlert("Extraction complete",
+                $"Extracted to:{Environment.NewLine}{destination}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Extraction failed.");
+            await DisplayAlert("NZip extraction", ex.Message, "Close");
+        }
+    }
+
+    private List<string> GetExistingExtractionTargets(string destination)
+    {
+        var existing = new List<string>();
+        var root = Path.GetFullPath(destination);
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+
+        foreach (var item in _allItems.Where(item => !item.IsDirectory))
+        {
+            try
+            {
+                var relative = item.RelativePath.Replace('/', Path.DirectorySeparatorChar)
+                    .Replace('\\', Path.DirectorySeparatorChar);
+                var target = Path.GetFullPath(Path.Combine(root, relative));
+                if (target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && File.Exists(target))
+                    existing.Add(target);
+            }
+            catch
+            {
+                // Invalid archive paths are rejected by ArchiveService before writing.
+            }
+        }
+
+        return existing;
+    }
+
+    private static string GetArchiveFolderName(string archivePath)
+    {
+        var name = Path.GetFileName(archivePath);
+        foreach (var extension in new[] { ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz" })
+        {
+            if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                return name[..^extension.Length];
+        }
+        return Path.GetFileNameWithoutExtension(name);
     }
 
     private async Task CreateFromFilePathAsync(string sourceFile, bool sevenZip, bool locked)
