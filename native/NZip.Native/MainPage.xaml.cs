@@ -1306,33 +1306,33 @@ public partial class MainPage : ContentPage
         if (!await ConfirmExternalOpenAsync(item)) return;
         if (!await EnsurePasswordForEntriesAsync([item.Key])) return;
 
-        var picked = await FolderPicker.Default.PickAsync();
-        if (!picked.IsSuccessful)
-        {
-            if (picked.Exception is not null)
-                await DisplayAlert("Choose destination", picked.Exception.Message, "Close");
-            return;
-        }
-
-        var root = Path.GetFullPath(picked.Folder.Path);
-        var relative = item.RelativePath.Replace('/', Path.DirectorySeparatorChar)
-            .Replace('\\', Path.DirectorySeparatorChar);
-        var target = Path.GetFullPath(Path.Combine(root, relative));
-        var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            await DisplayAlert("Edit copy", "The archive entry has an unsafe path.", "Close");
-            return;
-        }
-
-        if (File.Exists(target) &&
-            !await DisplayAlert("Replace existing file?",
-                $"A file named {Path.GetFileName(target)} already exists in the destination. Replace it?",
-                "Replace", "Cancel"))
-            return;
-
         try
         {
+            var picked = await FolderPicker.Default.PickAsync();
+            if (!picked.IsSuccessful)
+            {
+                if (picked.Exception is not null)
+                    await DisplayAlert("Choose destination", picked.Exception.Message, "Close");
+                return;
+            }
+
+            var root = Path.GetFullPath(picked.Folder.Path);
+            var relative = item.RelativePath.Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar);
+            var target = Path.GetFullPath(Path.Combine(root, relative));
+            var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                await DisplayAlert("Edit copy", "The archive entry has an unsafe path.", "Close");
+                return;
+            }
+
+            if (File.Exists(target) &&
+                !await DisplayAlert("Replace existing file?",
+                    $"A file named {Path.GetFileName(target)} already exists in the destination. Replace it?",
+                    "Replace", "Cancel"))
+                return;
+
             SetBusy(true, $"Extracting editable copy: {item.Name}…");
             var progress = CreateProgress();
             await Task.Run(() => _archiveService.Extract(_archivePath, root, [item.Key],

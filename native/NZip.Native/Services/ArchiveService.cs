@@ -152,6 +152,16 @@ public sealed class ArchiveService
     private static bool LooksBinary(ReadOnlySpan<byte> bytes)
     {
         if (bytes.IsEmpty) return false;
+
+        // UTF-16 and UTF-32 text deliberately contain zero bytes.
+        if (bytes.Length >= 4 &&
+            ((bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF) ||
+             (bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)))
+            return false;
+        if (bytes.Length >= 2 &&
+            ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+             (bytes[0] == 0xFE && bytes[1] == 0xFF)))
+            return false;
         if (bytes.Contains((byte)0)) return true;
 
         var sampleLength = Math.Min(bytes.Length, 8192);
