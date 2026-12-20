@@ -1297,7 +1297,7 @@ public partial class MainPage : ContentPage
         {
             SetBusy(false, "Could not open the selected file.");
             await DisplayAlert("Open file",
-                $"NZip could not open ""{item.Name}"".\n\n{ex.Message}",
+                $"NZip could not open \"{item.Name}\".\n\n{ex.Message}",
                 "Close");
         }
     }
