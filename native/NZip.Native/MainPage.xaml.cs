@@ -108,6 +108,18 @@ public partial class MainPage : ContentPage
                 LoadArchive(localPath, password);
             }
 
+            if (password is null && _allItems.Any(item => item.IsEncrypted))
+            {
+                SetBusy(false, "Password required for encrypted files.");
+                password = await PromptPasswordAsync("Unlock encrypted files",
+                    "This archive shows its file names, but its contents are encrypted.");
+                if (!string.IsNullOrEmpty(password))
+                {
+                    SetBusy(true, "Unlocking encrypted entries…");
+                    LoadArchive(localPath, password);
+                }
+            }
+
             _archivePath = localPath;
             _archivePassword = password;
             ArchiveFormatLabel.Text = GetFormat(displayName);
@@ -225,7 +237,7 @@ public partial class MainPage : ContentPage
                 return;
             }
 
-            await RunExtractionAsync(_archivePath, folder.Folder.Path, selected, status);
+            if (!await RunExtractionAsync(_archivePath, folder.Folder.Path, selected, status)) return;
             await DisplayAlert("Extraction complete",
                 $"Files extracted to:{Environment.NewLine}{folder.Folder.Path}", "Done");
         }
@@ -241,7 +253,7 @@ public partial class MainPage : ContentPage
         if (string.IsNullOrWhiteSpace(_archivePath) || _busy) return;
         try
         {
-            await RunExtractionAsync(_archivePath, destination, selected, status);
+            if (!await RunExtractionAsync(_archivePath, destination, selected, status)) return;
             await DisplayAlert("Extraction complete", $"Files extracted to:{Environment.NewLine}{destination}", "Done");
         }
         catch (Exception ex)
@@ -251,14 +263,38 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async Task RunExtractionAsync(string archivePath, string destination,
+    private async Task<bool> RunExtractionAsync(string archivePath, string destination,
         IReadOnlyCollection<string>? selected, string status)
     {
+        if (!await EnsurePasswordForEntriesAsync(selected)) return false;
         SetBusy(true, status);
         var progress = CreateProgress();
         await Task.Run(() => _archiveService.Extract(archivePath, destination, selected,
             _archivePassword, (percent, label) => progress.Report((percent, label))));
         SetBusy(false, "Extraction completed.");
+        return true;
+    }
+
+    private async Task<bool> EnsurePasswordForEntriesAsync(IReadOnlyCollection<string>? selected)
+    {
+        if (!string.IsNullOrEmpty(_archivePassword)) return true;
+        var needsPassword = _allItems.Any(item =>
+            item.IsEncrypted &&
+            (selected is null || selected.Count == 0 ||
+             selected.Any(key =>
+             {
+                 var normalized = key.Replace('\\', '/').TrimStart('/');
+                 var entry = item.Key.Replace('\\', '/').TrimStart('/');
+                 return string.Equals(normalized, entry, StringComparison.OrdinalIgnoreCase) ||
+                        entry.StartsWith(normalized.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase);
+             })));
+
+        if (!needsPassword) return true;
+        var entered = await PromptPasswordAsync("Unlock encrypted entries",
+            "Enter the archive password to read or extract these files.");
+        if (string.IsNullOrWhiteSpace(entered)) return false;
+        _archivePassword = entered;
+        return true;
     }
 
     private async void OnTestClicked(object sender, EventArgs e)
@@ -270,6 +306,7 @@ public partial class MainPage : ContentPage
         }
         try
         {
+            if (!await EnsurePasswordForEntriesAsync(null)) return;
             SetBusy(true, "Checking archive data and checksums…");
             var progress = CreateProgress();
             await Task.Run(() => _archiveService.Test(_archivePath, _archivePassword,
@@ -476,6 +513,7 @@ public partial class MainPage : ContentPage
         var temporaryRoot = Path.Combine(FileSystem.CacheDirectory, $"nzip-selection-{Guid.NewGuid():N}");
         try
         {
+            if (!await EnsurePasswordForEntriesAsync(keys)) return;
             Directory.CreateDirectory(temporaryRoot);
             SetBusy(true, "Preparing selected archive entries…");
             var progress = CreateProgress();
@@ -514,6 +552,7 @@ public partial class MainPage : ContentPage
         try
         {
             if (string.IsNullOrWhiteSpace(_archivePath)) return;
+            if (item.IsEncrypted && !await EnsurePasswordForEntriesAsync([item.Key])) return;
             var text = await Task.Run(() => _archiveService.ReadTextEntry(_archivePath, item.Key, _archivePassword));
             await DisplayAlert(item.Name, text, "Close");
         }
