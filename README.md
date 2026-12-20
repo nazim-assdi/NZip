@@ -26,7 +26,7 @@ RAR is a closed/proprietary archive format. NZip can open and extract RAR/RAR5 f
 
 Project: `native/NZip.Native/NZip.Native.csproj`
 
-Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. The archive engine is SharpCompress. 7Z AES-256 creation uses the 0.51.0-beta2 writer API because the previous 0.50.x writer did not expose encrypted 7Z creation.
+Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. The archive engine is SharpCompress. 7Z AES-256 creation uses the 0.51.0-beta.454 writer API because the previous 0.50.x writer did not expose encrypted 7Z creation.
 
 ## Build
 
