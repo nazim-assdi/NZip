@@ -27,7 +27,7 @@ jobs:
         run: |
           $publish = Join-Path $env:GITHUB_WORKSPACE "artifacts/windows/publish"
           New-Item -ItemType Directory -Force -Path $publish | Out-Null
-          dotnet publish native/NZip.Native/NZip.Native.csproj -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o $publish
+          dotnet publish native/NZip.Native/NZip.Native.csproj -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=false -o $publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
@@ -59,12 +59,29 @@ jobs:
         run: dotnet workload install maui-android
       - name: Build installable Android debug APK
         run: dotnet build native/NZip.Native/NZip.Native.csproj -f net11.0-android -c Debug -p:AndroidPackageFormat=apk
-      - name: Collect APK
+      - name: Collect and verify signed APK
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p artifacts/android
-          find native/NZip.Native/bin/Debug/net11.0-android -type f -name "*.apk" -exec cp {} artifacts/android/NZip-Android.apk \;
+          mapfile -t signed_apks < <(find native/NZip.Native/bin/Debug/net11.0-android -type f -name "*-Signed.apk")
+          if [ "${#signed_apks[@]}" -ne 1 ]; then
+            echo "Expected exactly one signed APK; found ${#signed_apks[@]}."
+            find native/NZip.Native/bin/Debug/net11.0-android -type f -name "*.apk" -print
+            exit 1
+          fi
+          cp "${signed_apks[0]}" artifacts/android/NZip-Android.apk
           test -s artifacts/android/NZip-Android.apk
+          unzip -l artifacts/android/NZip-Android.apk | grep -Eq 'META-INF/.*\.(RSA|DSA|EC)
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NZip-Android-APK
+          path: artifacts/android/NZip-Android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+          jarsigner -verify artifacts/android/NZip-Android.apk
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
