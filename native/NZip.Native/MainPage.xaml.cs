@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using CommunityToolkit.Maui.Storage;
 using NZip.Native.Models;
@@ -767,9 +768,7 @@ public partial class MainPage : ContentPage
 
         if (!imageTypes.Contains(extension) && !textTypes.Contains(extension))
         {
-            await DisplayAlert("Preview not available",
-                $"{item.Name} does not have an in-app preview yet. Use Open with NZip's device-app option to open it in an installed app.",
-                "Close");
+            await OpenExternalEntryAsync(item);
             return;
         }
 
@@ -1151,26 +1150,77 @@ public partial class MainPage : ContentPage
             return;
         }
 
+        // Text and images use NZip's viewer; every other file is sent to the
+        // operating system so the registered desktop/mobile app can open it.
+        await PreviewItemAsync(item);
+    }
+
+    private async Task OpenExternalEntryAsync(ArchiveItem item)
+    {
         try
         {
             var path = await ExtractEntryToCacheAsync(item);
             if (string.IsNullOrWhiteSpace(path)) return;
 
+#if WINDOWS
+            // NZip is an unpackaged WinUI desktop app. ShellExecute is the most
+            // reliable route to the user's Windows file association.
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(path)
+                    ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            });
+#else
             var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
                 $"Open {item.Name}",
                 new Microsoft.Maui.Storage.ReadOnlyFile(path));
             var opened = await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(request);
             if (!opened)
                 throw new InvalidOperationException("No installed app can open this file type.");
-            SetBusy(false, $"Opened {item.Name} with your device app.");
+#endif
+            SetBusy(false, $"Opened {item.Name} with its associated app.");
         }
         catch (Exception ex)
         {
             SetBusy(false, "Could not open the selected file.");
-            await DisplayAlert("Open file", 
-                $"No compatible app may be installed, or the file could not be opened.\\n\\n{ex.Message}",
+            await DisplayAlert("Open file",
+                $"Windows/Android could not find an application for this file, or the file could not be extracted.\\n\\n{ex.Message}",
                 "Close");
         }
+    }
+
+    private async void OnEntryOpenButtonClicked(object sender, EventArgs e)
+    {
+        var item = (sender as Button)?.CommandParameter as ArchiveItem;
+        if (item is not null) await OpenArchiveEntryAsync(item);
+    }
+
+    private void OnFindClicked(object sender, EventArgs e)
+    {
+        SearchEntry.Focus();
+    }
+
+    private async void OnInfoClicked(object sender, EventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath))
+        {
+            await DisplayAlert("Archive information", "Open an archive first.", "Close");
+            return;
+        }
+
+        var files = _allItems.Where(item => !item.IsDirectory).ToList();
+        var folders = _allItems.Count(item => item.IsDirectory);
+        var totalSize = files.Sum(item => item.Size);
+        var archiveSize = File.Exists(_archivePath) ? new FileInfo(_archivePath).Length : 0;
+        var details = $"Format: {ArchiveFormatLabel.Text}{Environment.NewLine}" +
+            $"Files: {files.Count}{Environment.NewLine}" +
+            $"Folders: {folders}{Environment.NewLine}" +
+            $"Unpacked size: {ArchiveItem.FormatSize(totalSize)}{Environment.NewLine}" +
+            $"Archive size: {ArchiveItem.FormatSize(archiveSize)}{Environment.NewLine}" +
+            $"Location: {_archivePath}";
+        await DisplayAlert("Archive information", details, "Close");
     }
 
     private async void OnContextExtractToClicked(object sender, EventArgs e)

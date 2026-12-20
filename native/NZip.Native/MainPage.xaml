@@ -33,6 +33,17 @@
                 <Setter Property="HeightRequest" Value="34" />
                 <Setter Property="WidthRequest" Value="68" />
             </Style>
+            <Style x:Key="RowOpenButton" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="#303136" />
+                <Setter Property="TextColor" Value="#C0A07A" />
+                <Setter Property="BorderColor" Value="#4A4C50" />
+                <Setter Property="BorderWidth" Value="1" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="FontSize" Value="19" />
+                <Setter Property="HeightRequest" Value="34" />
+                <Setter Property="WidthRequest" Value="38" />
+            </Style>
             <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
                 <Setter Property="BackgroundColor" Value="#9B7652" />
                 <Setter Property="TextColor" Value="#F4F0E9" />
@@ -81,11 +92,13 @@
         <!-- Four core actions; controls wrap cleanly on small phone screens -->
         <FlexLayout x:Name="ActionsPanel" Grid.Row="1" Direction="Row" Wrap="Wrap"
             AlignItems="Center" JustifyContent="Start">
-            <Button Text="Open" Clicked="OnOpenClicked" Style="{StaticResource PrimaryButton}" />
-            <Button Text="Extract" Clicked="OnExtractClicked" Style="{StaticResource ExtractButton}" />
-            <Button Text="Compress" Clicked="OnCompressClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Archive" Clicked="OnOpenClicked" Style="{StaticResource PrimaryButton}" />
+            <Button Text="Extract To" Clicked="OnExtractClicked" Style="{StaticResource ExtractButton}" />
+            <Button Text="Create" Clicked="OnCompressClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Test" Clicked="OnTestClicked" Style="{StaticResource ToolbarButton}" />
-            <Button Text="Preview" Clicked="OnPreviewClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="View" Clicked="OnPreviewClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Find" Clicked="OnFindClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Info" Clicked="OnInfoClicked" Style="{StaticResource ToolbarButton}" />
         </FlexLayout>
 
         <!-- Search and item count -->
@@ -125,7 +138,7 @@
                     </CollectionView.EmptyView>
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="models:ArchiveItem">
-                            <Grid Padding="12,9" ColumnDefinitions="36,*" ColumnSpacing="9">
+                            <Grid Padding="12,9" ColumnDefinitions="36,*,Auto" ColumnSpacing="9">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer NumberOfTapsRequired="2"
                                         Tapped="OnEntryDoubleTapped" />
@@ -138,6 +151,9 @@
                                     <Label Text="{Binding MetaText}" FontSize="9" TextColor="#AAA49C"
                                         LineBreakMode="TailTruncation" />
                                 </VerticalStackLayout>
+                                <Button Grid.Column="2" Text="›" CommandParameter="{Binding .}"
+                                    Clicked="OnEntryOpenButtonClicked" Style="{StaticResource RowOpenButton}"
+                                    VerticalOptions="Center" />
 
                                 <!-- Native MAUI context flyout: right-click on Windows -->
                                 <FlyoutBase.ContextFlyout>
