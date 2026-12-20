@@ -3,142 +3,143 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:models="clr-namespace:NZip.Native.Models"
-    BackgroundColor="#080F1B"
+    Title="NZip"
+    BackgroundColor="#17130F"
     Shell.NavBarIsVisible="False">
+
     <ContentPage.Resources>
         <ResourceDictionary>
             <Style x:Key="ToolbarButton" TargetType="Button">
-                <Setter Property="BackgroundColor" Value="#1A2940" />
-                <Setter Property="TextColor" Value="#DCE7F7" />
-                <Setter Property="BorderColor" Value="#2C405D" />
+                <Setter Property="BackgroundColor" Value="#282118" />
+                <Setter Property="TextColor" Value="#E7DCC9" />
+                <Setter Property="BorderColor" Value="#493A29" />
                 <Setter Property="BorderWidth" Value="1" />
-                <Setter Property="CornerRadius" Value="11" />
-                <Setter Property="Padding" Value="14,10" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="15,10" />
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="HeightRequest" Value="44" />
+                <Setter Property="WidthRequest" Value="104" />
             </Style>
             <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
-                <Setter Property="BackgroundColor" Value="#4777F5" />
-                <Setter Property="TextColor" Value="White" />
-                <Setter Property="BorderColor" Value="#4777F5" />
+                <Setter Property="BackgroundColor" Value="#B8752E" />
+                <Setter Property="TextColor" Value="#FFF6E8" />
+                <Setter Property="BorderColor" Value="#D49A50" />
             </Style>
-            <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
-                <Setter Property="BackgroundColor" Value="#123A3B" />
-                <Setter Property="TextColor" Value="#8BE7D5" />
-                <Setter Property="BorderColor" Value="#21645F" />
+            <Style x:Key="ExtractButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+                <Setter Property="BackgroundColor" Value="#294238" />
+                <Setter Property="TextColor" Value="#BFE0C9" />
+                <Setter Property="BorderColor" Value="#436A55" />
+            </Style>
+            <Style TargetType="Entry">
+                <Setter Property="TextColor" Value="#F3EBDD" />
+                <Setter Property="PlaceholderColor" Value="#9B8A73" />
+                <Setter Property="FontSize" Value="13" />
             </Style>
         </ResourceDictionary>
     </ContentPage.Resources>
 
-    <Grid Padding="16,14" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
-        <Border Grid.Row="0" Stroke="#2A3B56" StrokeThickness="1" StrokeShape="RoundRectangle 20" Padding="16,15">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#172A45" Offset="0.0" />
-                    <GradientStop Color="#101B2D" Offset="0.58" />
-                    <GradientStop Color="#14253D" Offset="1.0" />
-                </LinearGradientBrush>
-            </Border.Background>
-            <Grid ColumnDefinitions="54,*,Auto" ColumnSpacing="13">
-                <Border BackgroundColor="#4777F5" Stroke="#7296FF" StrokeThickness="1" StrokeShape="RoundRectangle 15"
-                    WidthRequest="52" HeightRequest="52" VerticalOptions="Center">
-                    <Label Text="N" FontSize="30" FontAttributes="Bold" TextColor="White"
-                        HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                </Border>
-                <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
-                    <Label Text="NZip" FontSize="25" FontAttributes="Bold" CharacterSpacing="0.3" TextColor="#F4F7FD" />
-                    <Label Text="NATIVE ARCHIVE MANAGER" FontSize="9" CharacterSpacing="2.0" TextColor="#9BB0CC" />
-                    <Label Text="Fast. Private. On your device." FontSize="11" TextColor="#C1D0E5" />
+    <Grid x:Name="RootGrid" Padding="16,12" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+        <!-- Warm, low-glare native app header -->
+        <Border x:Name="HeaderPanel" Grid.Row="0" BackgroundColor="#211A13"
+            Stroke="#4A3827" StrokeThickness="1" StrokeShape="RoundRectangle 18" Padding="15,12">
+            <Grid ColumnDefinitions="58,*,Auto" ColumnSpacing="12">
+                <Image x:Name="LogoImage" Source="nzip-logo.svg" WidthRequest="58" HeightRequest="58"
+                    Aspect="AspectFit" VerticalOptions="Center" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <Label Text="NZip" FontSize="25" FontAttributes="Bold" TextColor="#F5EADB" />
+                    <Label x:Name="HeaderTagline" Text="NATIVE ARCHIVE MANAGER" FontSize="9"
+                        CharacterSpacing="1.8" TextColor="#B89D78" />
+                    <Label Text="Simple · Private · Offline" FontSize="10" TextColor="#C7B79E" />
                 </VerticalStackLayout>
                 <VerticalStackLayout Grid.Column="2" Spacing="5" VerticalOptions="Center" HorizontalOptions="End">
-                    <Border BackgroundColor="#173E3A" Stroke="#286D61" StrokeThickness="1" StrokeShape="RoundRectangle 20" Padding="9,5">
-                        <Label Text="LOCAL ONLY" FontSize="9" FontAttributes="Bold" CharacterSpacing="0.8" TextColor="#91E8D7" />
+                    <Border BackgroundColor="#243C2F" Stroke="#48664D" StrokeThickness="1"
+                        StrokeShape="RoundRectangle 20" Padding="9,4">
+                        <Label Text="●  LOCAL" FontSize="9" FontAttributes="Bold"
+                            CharacterSpacing="0.7" TextColor="#B9D8BD" />
                     </Border>
                     <Label x:Name="ArchiveFormatLabel" Text="READY" FontSize="10" FontAttributes="Bold"
-                        TextColor="#AFC1D9" HorizontalTextAlignment="End" />
+                        TextColor="#D5A45E" HorizontalTextAlignment="End" />
                     <Label x:Name="ArchiveSummaryLabel" Text="No archive open" FontSize="9"
-                        TextColor="#8599B4" HorizontalTextAlignment="End" />
+                        TextColor="#B5A58F" HorizontalTextAlignment="End" />
                 </VerticalStackLayout>
             </Grid>
         </Border>
 
-        <FlexLayout Grid.Row="1" Direction="Row" Wrap="Wrap" AlignItems="Center" JustifyContent="Start">
-            <Button Text="＋  Open" Clicked="OnOpenClicked" Style="{StaticResource PrimaryButton}" />
-            <Button Text="↓  Extract" Clicked="OnExtractClicked" Style="{StaticResource AccentButton}" />
-            <Button Text="✓  Test" Clicked="OnTestClicked" Style="{StaticResource ToolbarButton}" />
-            <Button Text="Preview" Clicked="OnPreviewClicked" Style="{StaticResource ToolbarButton}" />
-            <Button Text="New ZIP" Clicked="OnCreateZipClicked" Style="{StaticResource ToolbarButton}" />
-            <Button Text="New 7Z" Clicked="OnCreateSevenZipClicked" Style="{StaticResource ToolbarButton}" />
-            <Button Text="Select All" Clicked="OnSelectAllClicked" Style="{StaticResource ToolbarButton}" />
+        <!-- Four core actions; controls wrap cleanly on small phone screens -->
+        <FlexLayout x:Name="ActionsPanel" Grid.Row="1" Direction="Row" Wrap="Wrap"
+            AlignItems="Center" JustifyContent="Start">
+            <Button Text="Open" Clicked="OnOpenClicked" Style="{StaticResource PrimaryButton}" />
+            <Button Text="Extract" Clicked="OnExtractClicked" Style="{StaticResource ExtractButton}" />
+            <Button Text="Compress" Clicked="OnCompressClicked" Style="{StaticResource ToolbarButton}" />
+            <Button Text="Test" Clicked="OnTestClicked" Style="{StaticResource ToolbarButton}" />
         </FlexLayout>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,*,*" ColumnSpacing="9">
-            <Border Grid.Column="0" BackgroundColor="#121F32" Stroke="#263A55" StrokeThickness="1" StrokeShape="RoundRectangle 13" Padding="12,9">
-                <VerticalStackLayout Spacing="2">
-                    <Label Text="FORMATS" FontSize="9" CharacterSpacing="1.1" TextColor="#8299B6" />
-                    <Label Text="ZIP · 7Z · RAR" FontSize="11" FontAttributes="Bold" TextColor="#E0EAF8" />
-                </VerticalStackLayout>
-            </Border>
-            <Border Grid.Column="1" BackgroundColor="#121F32" Stroke="#263A55" StrokeThickness="1" StrokeShape="RoundRectangle 13" Padding="12,9">
-                <VerticalStackLayout Spacing="2">
-                    <Label Text="SECURITY" FontSize="9" CharacterSpacing="1.1" TextColor="#8299B6" />
-                    <Label Text="Safe extraction" FontSize="11" FontAttributes="Bold" TextColor="#E0EAF8" />
-                </VerticalStackLayout>
-            </Border>
-            <Border Grid.Column="2" BackgroundColor="#121F32" Stroke="#263A55" StrokeThickness="1" StrokeShape="RoundRectangle 13" Padding="12,9">
-                <VerticalStackLayout Spacing="2">
-                    <Label Text="NETWORK" FontSize="9" CharacterSpacing="1.1" TextColor="#8299B6" />
-                    <Label Text="No cloud / AI" FontSize="11" FontAttributes="Bold" TextColor="#8BE7D5" />
-                </VerticalStackLayout>
-            </Border>
-        </Grid>
-
-        <Border Grid.Row="3" BackgroundColor="#111D2E" Stroke="#2A3B56" StrokeThickness="1"
-            StrokeShape="RoundRectangle 13" Padding="12,2">
+        <!-- Search and item count -->
+        <Border Grid.Row="2" BackgroundColor="#211A13" Stroke="#403224" StrokeThickness="1"
+            StrokeShape="RoundRectangle 12" Padding="12,1">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <Entry x:Name="SearchEntry" Placeholder="Search files and folders…" ClearButtonVisibility="WhileEditing"
-                    TextChanged="OnSearchChanged" FontSize="13" TextColor="#EAF1FB" PlaceholderColor="#748BA8"
-                    VerticalOptions="Center" />
-                <Label Grid.Column="1" x:Name="VisibleCountLabel" Text="0 items" FontSize="11"
-                    TextColor="#91A4BE" VerticalOptions="Center" />
+                <Entry x:Name="SearchEntry" Placeholder="Search archive contents…" ClearButtonVisibility="WhileEditing"
+                    TextChanged="OnSearchChanged" VerticalOptions="Center" />
+                <Label Grid.Column="1" x:Name="VisibleCountLabel" Text="0 items" FontSize="10"
+                    TextColor="#B9A78E" VerticalOptions="Center" />
             </Grid>
         </Border>
 
-        <Border Grid.Row="4" BackgroundColor="#111D2E" Stroke="#2A3B56" StrokeThickness="1"
-            StrokeShape="RoundRectangle 15" Padding="0">
+        <!-- Archive list -->
+        <Border Grid.Row="3" BackgroundColor="#201A14" Stroke="#403224" StrokeThickness="1"
+            StrokeShape="RoundRectangle 14" Padding="0">
             <Grid RowDefinitions="Auto,*">
-                <Grid Padding="14,12" ColumnDefinitions="34,*,88,94" BackgroundColor="#19283D">
-                    <Label Grid.Column="1" Text="NAME" FontSize="10" FontAttributes="Bold" CharacterSpacing="1.2" TextColor="#9FB2CC" />
-                    <Label Grid.Column="2" Text="SIZE" FontSize="10" FontAttributes="Bold" CharacterSpacing="1" TextColor="#9FB2CC" HorizontalTextAlignment="End" />
-                    <Label Grid.Column="3" Text="TYPE" FontSize="10" FontAttributes="Bold" CharacterSpacing="1" TextColor="#9FB2CC" HorizontalTextAlignment="End" />
+                <Grid Padding="14,10" ColumnDefinitions="34,*" BackgroundColor="#2A2118">
+                    <Label Grid.Column="1" Text="ARCHIVE CONTENTS" FontSize="9"
+                        FontAttributes="Bold" CharacterSpacing="1.3" TextColor="#C9A875" />
                 </Grid>
-                <CollectionView Grid.Row="1" x:Name="EntriesView" SelectionMode="Multiple" SelectionChanged="OnSelectionChanged" ItemsLayout="VerticalList">
+                <CollectionView Grid.Row="1" x:Name="EntriesView" SelectionMode="Multiple"
+                    SelectionChanged="OnSelectionChanged" ItemsLayout="VerticalList">
                     <CollectionView.EmptyView>
-                        <VerticalStackLayout Padding="24" Spacing="10" VerticalOptions="Center" HorizontalOptions="Center">
-                            <Border BackgroundColor="#182B45" Stroke="#2B466B" StrokeThickness="1"
-                                StrokeShape="RoundRectangle 22" WidthRequest="72" HeightRequest="72"
-                                HorizontalOptions="Center">
-                                <Label Text="▣" FontSize="36" TextColor="#83A8FF"
-                                    HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                            <Label Text="Your archive workspace" FontSize="17" FontAttributes="Bold"
-                                TextColor="#EAF1FB" HorizontalTextAlignment="Center" />
-                            <Label Text="Open a ZIP, RAR, 7Z, TAR or GZIP file to browse its contents."
-                                FontSize="12" TextColor="#91A4BE" HorizontalTextAlignment="Center" />
-                            <Label Text="Everything stays on this device." FontSize="11" TextColor="#6FD4C0"
-                                HorizontalTextAlignment="Center" />
+                        <VerticalStackLayout Padding="22" Spacing="10" VerticalOptions="Center" HorizontalOptions="Center">
+                            <Image Source="nzip-logo.svg" WidthRequest="84" HeightRequest="84" Aspect="AspectFit" />
+                            <Label Text="Ready for your archives" FontSize="17" FontAttributes="Bold"
+                                TextColor="#F0E4D0" HorizontalTextAlignment="Center" />
+                            <Label Text="Open ZIP, RAR, 7Z, TAR or GZIP to browse and extract files."
+                                FontSize="11" TextColor="#B6A58D" HorizontalTextAlignment="Center" />
+                            <Label Text="No browser · No cloud · No AI" FontSize="10"
+                                TextColor="#8EB394" HorizontalTextAlignment="Center" />
                         </VerticalStackLayout>
                     </CollectionView.EmptyView>
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="models:ArchiveItem">
-                            <Grid Padding="13,10" ColumnDefinitions="34,*,88,94" ColumnSpacing="6">
-                                <Label Text="{Binding Icon}" FontSize="18" VerticalOptions="Center" HorizontalTextAlignment="Center" />
+                            <Grid Padding="12,9" ColumnDefinitions="36,*" ColumnSpacing="9">
+                                <Label Text="{Binding Icon}" FontSize="19" VerticalOptions="Center"
+                                    HorizontalTextAlignment="Center" />
                                 <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
-                                    <Label Text="{Binding Name}" FontSize="12" FontAttributes="Bold" TextColor="#EAF0F8" LineBreakMode="TailTruncation" />
-                                    <Label Text="{Binding RelativePath}" FontSize="9" TextColor="#8399B6" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding Name}" FontSize="12" FontAttributes="Bold"
+                                        TextColor="#F0E6D7" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding MetaText}" FontSize="9" TextColor="#B19D80"
+                                        LineBreakMode="TailTruncation" />
                                 </VerticalStackLayout>
-                                <Label Grid.Column="2" Text="{Binding SizeText}" FontSize="10" TextColor="#B9C7D9" HorizontalTextAlignment="End" VerticalOptions="Center" />
-                                <Label Grid.Column="3" Text="{Binding TypeText}" FontSize="10" TextColor="#9BB0CC" HorizontalTextAlignment="End" VerticalOptions="Center" />
+
+                                <!-- Native MAUI context flyout: right-click on Windows -->
+                                <FlyoutBase.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="Open / Preview" CommandParameter="{Binding .}"
+                                            Clicked="OnContextOpenClicked" />
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Extract this item only…" CommandParameter="{Binding .}"
+                                            Clicked="OnContextExtractToClicked" />
+                                        <MenuFlyoutItem Text="Extract here" CommandParameter="{Binding .}"
+                                            Clicked="OnContextExtractHereClicked" />
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutSubItem Text="Compress this item">
+                                            <MenuFlyoutItem Text="Create ZIP" CommandParameter="{Binding .}"
+                                                Clicked="OnContextZipClicked" />
+                                            <MenuFlyoutItem Text="Create 7Z" CommandParameter="{Binding .}"
+                                                Clicked="OnContextSevenZipClicked" />
+                                            <MenuFlyoutItem Text="Lock as AES-256 7Z…" CommandParameter="{Binding .}"
+                                                Clicked="OnContextLockClicked" />
+                                        </MenuFlyoutSubItem>
+                                    </MenuFlyout>
+                                </FlyoutBase.ContextFlyout>
                             </Grid>
                         </DataTemplate>
                     </CollectionView.ItemTemplate>
@@ -146,19 +147,20 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="5" BackgroundColor="#111D2E" Stroke="#2A3B56" StrokeThickness="1"
-            StrokeShape="RoundRectangle 12" Padding="13,10">
-            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
+        <!-- Local operation status -->
+        <Border Grid.Row="4" BackgroundColor="#211A13" Stroke="#403224" StrokeThickness="1"
+            StrokeShape="RoundRectangle 11" Padding="12,8">
+            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
                 <Grid ColumnDefinitions="*,Auto">
-                    <Label x:Name="StatusLabel" Text="Ready · Archive operations run locally."
-                        FontSize="10" TextColor="#B4C4D9" VerticalOptions="Center" />
+                    <Label x:Name="StatusLabel" Text="Ready · All operations stay on this device."
+                        FontSize="10" TextColor="#C8B79C" VerticalOptions="Center" />
                     <Label x:Name="ProgressLabel" Grid.Column="1" Text="" FontSize="10"
-                        FontAttributes="Bold" TextColor="#8DAEFF" VerticalOptions="Center" />
+                        FontAttributes="Bold" TextColor="#E2AC5C" VerticalOptions="Center" />
                 </Grid>
-                <ProgressBar Grid.Row="1" x:Name="TaskProgress" Progress="0" ProgressColor="#638BFF"
-                    BackgroundColor="#293A52" HeightRequest="4" IsVisible="False" />
-                <Label Grid.Row="2" Text="N TECH  ·  LOCAL ARCHIVE ENGINE" FontSize="8" CharacterSpacing="1.4"
-                    TextColor="#657C99" HorizontalTextAlignment="End" />
+                <ProgressBar Grid.Row="1" x:Name="TaskProgress" Progress="0"
+                    ProgressColor="#C8873D" BackgroundColor="#493A29" HeightRequest="4" IsVisible="False" />
+                <Label Grid.Row="2" Text="N TECH  ·  LOCAL ARCHIVE ENGINE" FontSize="8"
+                    CharacterSpacing="1.3" TextColor="#86745D" HorizontalTextAlignment="End" />
             </Grid>
         </Border>
     </Grid>
