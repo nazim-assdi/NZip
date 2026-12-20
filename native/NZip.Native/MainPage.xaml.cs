@@ -1243,9 +1243,21 @@ public partial class MainPage : ContentPage
             DisplayApplicationPicker = chooseApp
         };
         var launched = await Windows.System.Launcher.LaunchFileAsync(file, launchOptions);
+
+        // If the default handler is missing, immediately offer Windows' app picker.
+        // This prevents a dead-end error for file types that have no default app.
+        if (!launched && !chooseApp)
+        {
+            var pickerOptions = new Windows.System.LauncherOptions
+            {
+                DisplayApplicationPicker = true
+            };
+            launched = await Windows.System.Launcher.LaunchFileAsync(file, pickerOptions);
+        }
+
         if (!launched)
             throw new InvalidOperationException(
-                "Windows could not find an application for this file type. Use Open with… to choose an application.");
+                "Windows could not open this file. Install a compatible app or use Open with… to select one.");
 #else
         var request = new Microsoft.Maui.ApplicationModel.OpenFileRequest(
             $"Open {item.Name}",
@@ -1285,7 +1297,7 @@ public partial class MainPage : ContentPage
         {
             SetBusy(false, "Could not open the selected file.");
             await DisplayAlert("Open file",
-                $"The file could not be extracted or launched.\\n\\n{ex.Message}",
+                $"NZip could not open ""{item.Name}"".\n\n{ex.Message}",
                 "Close");
         }
     }
