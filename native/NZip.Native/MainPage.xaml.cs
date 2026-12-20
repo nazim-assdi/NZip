@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using CommunityToolkit.Maui.Storage;
 using NZip.Native.Models;
@@ -1224,6 +1226,164 @@ public partial class MainPage : ContentPage
     {
         SearchEntry.Focus();
     }
+
+    private async void OnVirusScanClicked(object sender, EventArgs e)
+    {
+        if (_busy) return;
+#if WINDOWS
+        if (string.IsNullOrWhiteSpace(_archivePath))
+        {
+            await DisplayAlert("Virus Scan", "Open an archive first.", "Close");
+            return;
+        }
+
+        var selected = EntriesView.SelectedItems.OfType<ArchiveItem>()
+            .Select(item => item.Key)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (selected.Length == 0 &&
+            !await DisplayAlert("Scan entire archive",
+                "No entries are selected. Extract the archive contents to a temporary folder and scan every file with Microsoft Defender?",
+                "Scan all", "Cancel"))
+            return;
+
+        await ScanArchiveEntriesAsync(selected.Length == 0 ? null : selected);
+#else
+        await DisplayAlert("Virus Scan",
+            "The built-in Virus Scan integration currently uses Microsoft Defender on Windows. On Android, use the security app installed on your device.",
+            "Close");
+#endif
+    }
+
+    private async void OnContextVirusScanClicked(object sender, EventArgs e)
+    {
+        var item = (sender as MenuFlyoutItem)?.CommandParameter as ArchiveItem;
+        if (item is null || _busy) return;
+#if WINDOWS
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        await ScanArchiveEntriesAsync([item.Key]);
+#else
+        await DisplayAlert("Virus Scan",
+            "The built-in Virus Scan integration currently uses Microsoft Defender on Windows. On Android, use the security app installed on your device.",
+            "Close");
+#endif
+    }
+
+#if WINDOWS
+    private async Task ScanArchiveEntriesAsync(IReadOnlyCollection<string>? selected)
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath) || _busy) return;
+
+        var defender = FindMicrosoftDefenderCommand();
+        if (defender is null)
+        {
+            await DisplayAlert("Microsoft Defender not found",
+                "NZip could not find Microsoft Defender's MpCmdRun.exe. Enable Microsoft Defender Antivirus or use Windows Security to scan the extracted files.",
+                "Close");
+            return;
+        }
+
+        if (!await EnsurePasswordForEntriesAsync(selected)) return;
+
+        var scanRoot = Path.Combine(FileSystem.CacheDirectory, "NZip.VirusScan",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scanRoot);
+
+        try
+        {
+            SetBusy(true, "Extracting archive contents for virus scan…");
+            var progress = CreateProgress();
+            await Task.Run(() => _archiveService.Extract(
+                _archivePath, scanRoot, selected, _archivePassword,
+                (percent, label) => progress.Report((percent, label))));
+
+            SetBusy(false, "Ready to scan with Microsoft Defender.");
+
+            var confirmed = await DisplayAlert("Microsoft Defender",
+                "Windows will scan the extracted archive contents. A User Account Control permission prompt may appear. NZip does not include its own antivirus engine.",
+                "Start scan", "Cancel");
+            if (!confirmed) return;
+
+            SetBusy(true, "Microsoft Defender is scanning the archive contents…");
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = defender,
+                    Arguments = $"-Scan -ScanType 3 -File \"{scanRoot}\"",
+                    WorkingDirectory = Path.GetDirectoryName(defender)
+                        ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    CreateNoWindow = false
+                }
+            };
+
+            if (!process.Start())
+                throw new InvalidOperationException("Microsoft Defender scan could not be started.");
+
+            await process.WaitForExitAsync();
+            var exitCode = process.ExitCode;
+            SetBusy(false, "Microsoft Defender scan finished.");
+
+            if (exitCode == 0)
+            {
+                await DisplayAlert("Virus Scan finished",
+                    "Microsoft Defender completed the custom scan. Exit code 0 means no malware was found, or detected malware was successfully remediated. Check Windows Security → Protection history for details.",
+                    "Done");
+            }
+            else if (exitCode == 2)
+            {
+                await DisplayAlert("Check Windows Security",
+                    "Microsoft Defender reported malware that needs action, or a scan error occurred. Open Windows Security → Protection history to review the exact result.",
+                    "Close");
+            }
+            else
+            {
+                await DisplayAlert("Scan result",
+                    $"Microsoft Defender returned exit code {exitCode}. Open Windows Security → Protection history to inspect the scan details.",
+                    "Close");
+            }
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            SetBusy(false, "Virus scan cancelled.");
+            await DisplayAlert("Virus Scan cancelled",
+                "The Windows permission prompt was cancelled, so the scan did not run.",
+                "Close");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Virus scan could not be completed.");
+            await DisplayAlert("Virus Scan error", ex.Message, "Close");
+        }
+        finally
+        {
+            TryDeleteDirectory(scanRoot);
+        }
+    }
+
+    private static string? FindMicrosoftDefenderCommand()
+    {
+        var commonData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var platformRoot = Path.Combine(commonData, "Microsoft", "Windows Defender", "Platform");
+
+        if (Directory.Exists(platformRoot))
+        {
+            foreach (var folder in Directory.GetDirectories(platformRoot)
+                         .OrderByDescending(Directory.GetLastWriteTimeUtc))
+            {
+                var candidate = Path.Combine(folder, "MpCmdRun.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var inbox = Path.Combine(programFiles, "Windows Defender", "MpCmdRun.exe");
+        return File.Exists(inbox) ? inbox : null;
+    }
+#endif
 
     private async void OnInfoClicked(object sender, EventArgs e)
     {
