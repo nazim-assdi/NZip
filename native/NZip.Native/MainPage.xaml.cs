@@ -411,6 +411,7 @@ public partial class MainPage : ContentPage
             return;
         }
 
+#if WINDOWS
         var action = await DisplayActionSheet("Create archive", "Cancel", null,
             "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP",
             "Folder → Locked ZIP", "Files → 7Z", "Folder → 7Z",
@@ -419,6 +420,12 @@ public partial class MainPage : ContentPage
             "Files → TAR.GZ", "Folder → TAR.GZ",
             "Files → TAR.ZST", "Folder → TAR.ZST",
             "Files → ZSTD");
+#else
+        var action = await DisplayActionSheet("Create archive", "Cancel", null,
+            "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP",
+            "Folder → Locked ZIP", "Files → 7Z", "Folder → 7Z",
+            "Files → Locked 7Z", "Folder → Locked 7Z");
+#endif
         switch (action)
         {
             case "Files → ZIP":
