@@ -14,15 +14,11 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 crc32fast = "=1.5.0"
 bzip2 = "=0.6.1"
 flate2 = "=1.1.11"
-gpt_disk_io = { version = "=0.16.0", features = ["std"] }
-iso9660-rs = { version = "=1.0.2", features = ["joliet", "rock-ridge"] }
 ms-cabinet = "=0.1.5"
 reed-solomon-erasure = "=6.0.0"
-rayon = "=1.11.0"
 sha2 = "=0.10.9"
 tar = "=0.4.46"
 sevenz-rust2 = { version = "=0.29.0", default-features = false, features = ["util", "compress", "aes256", "bzip2", "ppmd", "deflate", "zstd"] }
-walkdir = "=2.5.0"
 xz2 = "=0.1.7"
 zip = { version = "=9.10.0", features = ["deflate", "zstd", "bzip2", "xz"] }
 zstd = "=0.14.5"
