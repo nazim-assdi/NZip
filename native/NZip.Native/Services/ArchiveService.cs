@@ -166,6 +166,70 @@ public sealed class ArchiveService
 #endif
     }
 
+    public void CreateBzip2File(string inputPath, string outputPath, uint level = 6)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryCreateBzip2File(inputPath, outputPath, level))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Native BZIP2 creation is currently available on Windows only.");
+#endif
+    }
+
+    public void CreateXzFile(string inputPath, string outputPath, uint level = 6)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryCreateXzFile(inputPath, outputPath, level))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Native XZ creation is currently available on Windows only.");
+#endif
+    }
+
+    public void CreateRecoveryFile(string archivePath, string recoveryPath)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryCreateRecoveryFile(archivePath, recoveryPath))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Recovery records are currently available on Windows only.");
+#endif
+    }
+
+    public void RepairArchive(string archivePath, string recoveryPath, string outputPath)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryRepairArchive(archivePath, recoveryPath, outputPath))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Archive repair is currently available on Windows only.");
+#endif
+    }
+
+    public uint SplitArchive(string archivePath, ulong volumeSize)
+    {
+#if WINDOWS
+        return NativeArchiveEngine.SplitArchive(archivePath, volumeSize);
+#else
+        throw new PlatformNotSupportedException("Archive splitting is currently available on Windows only.");
+#endif
+    }
+
+    public void JoinArchiveVolumes(string firstVolumePath, string outputPath)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryJoinArchiveVolumes(firstVolumePath, outputPath))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Archive joining is currently available on Windows only.");
+#endif
+    }
+
     public string ComputeSha256(string filePath)
     {
 #if WINDOWS
