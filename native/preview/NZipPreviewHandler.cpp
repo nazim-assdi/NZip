@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <cwctype>
+#include <new>
 
 namespace {
 constexpr wchar_t kPreviewClsidText[] = L"{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}";
