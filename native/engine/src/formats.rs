@@ -672,7 +672,7 @@ pub fn preview_archive(path: &str) -> Result<String> {
     } else {
         let input: Box<dyn Read> = if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
             Box::new(GzDecoder::new(File::open(file_path).map_err(io_error)?))
-        } else if lower.ends_with(".tar.bz2") || lower.ends_with(".tbz2") {
+        } else if lower.ends_with(".tar.bz2") || lower.ends_with(".tbz2") || lower.ends_with(".tbz") {
             Box::new(BzDecoder::new(File::open(file_path).map_err(io_error)?))
         } else if lower.ends_with(".tar.xz") || lower.ends_with(".txz") {
             Box::new(XzDecoder::new(File::open(file_path).map_err(io_error)?))
