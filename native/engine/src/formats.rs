@@ -1,7 +1,7 @@
 use std::{
     collections::HashSet,
     fs::{self, File, Metadata, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -639,7 +639,7 @@ pub fn preview_archive(path: &str) -> Result<String> {
     output.push_str(&format!("Size: {} bytes\r\n\r\n", fs::metadata(file_path).map_err(io_error)?.len()));
 
     let mut total = 0_usize;
-    let mut count = 0_usize;
+    let count;
 
     if lower.ends_with(".zip") {
         let file = File::open(file_path).map_err(io_error)?;
