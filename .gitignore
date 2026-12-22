@@ -13,3 +13,6 @@ artifacts/
 Thumbs.db
 *.log
 .env*
+
+# Rust native engine build output
+native/engine/target/
