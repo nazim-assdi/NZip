@@ -46,19 +46,6 @@ jobs:
           if (!(Test-Path "artifacts/preview-build/Release/NZipPreview.dll")) {
             throw "The native Explorer preview handler DLL was not built."
           }
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Build native Explorer preview handler
-        shell: pwsh
-        run: |
-          cmake -S native/preview -B artifacts/preview-build -A x64
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build artifacts/preview-build --config Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "artifacts/preview-build/Release/NZipPreview.dll")) {
-            throw "The native Explorer preview handler DLL was not built."
-          }
       - name: Install MAUI workload
         run: dotnet workload install maui-windows
       - name: Restore Windows runtime
