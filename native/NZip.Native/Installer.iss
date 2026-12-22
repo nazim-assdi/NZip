@@ -28,7 +28,7 @@ ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
-Name: "archiveassoc"; Description: "Register NZip for ZIP, RAR, 7Z, TAR and compressed archive files"; GroupDescription: "File associations:"; Flags: checkedonce
+Name: "archiveassoc"; Description: "Register NZip for ZIP, RAR, 7Z, TAR, CAB, ISO, WIM and compressed archive files"; GroupDescription: "File associations:"; Flags: checkedonce
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -52,6 +52,12 @@ Root: HKCU; Subkey: "Software\Classes\.gz\OpenWithProgids"; ValueType: string; V
 Root: HKCU; Subkey: "Software\Classes\.tgz\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\.bz2\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\.xz\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.cab\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.iso\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.wim\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.tbz2\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.txz\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\.tzst\OpenWithProgids"; ValueType: string; ValueName: "NZip.Archive"; ValueData: ""; Flags: uninsdeletevalue; Tasks: archiveassoc
 
 Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Native archive manager by N Tech"; Tasks: archiveassoc
@@ -64,6 +70,12 @@ Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueTy
 Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tgz"; ValueData: "NZip.Archive"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".bz2"; ValueData: "NZip.Archive"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xz"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cab"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".iso"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wim"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tbz2"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".txz"; ValueData: "NZip.Archive"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\NTech\NZip\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tzst"; ValueData: "NZip.Archive"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "NZip"; ValueData: "Software\NTech\NZip\Capabilities"; Flags: uninsdeletevalue; Tasks: archiveassoc
 
 ; Native Windows Explorer folder context actions. These launch the WinUI app
