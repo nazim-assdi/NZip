@@ -272,14 +272,18 @@ internal static class NativeArchiveEngine
     {
         var buffer = new byte[65];
         var result = Call(() => Sha256File(filePath, buffer, (nuint)buffer.Length));
-        EnsureSuccess(result, "SHA-256 calculation", compatibilityFallback: false);
+        if (result is null)
+            throw new DllNotFoundException("The NZip native archive engine is not installed.");
+        EnsureSuccess(result.Value, "SHA-256 calculation", compatibilityFallback: false);
         return Encoding.ASCII.GetString(buffer, 0, 64);
     }
 
     public static bool VerifySha256Hash(string filePath, string expectedHex)
     {
         var result = Call(() => VerifySha256(filePath, expectedHex));
-        EnsureSuccess(result, "SHA-256 verification", compatibilityFallback: false);
+        if (result is null)
+            throw new DllNotFoundException("The NZip native archive engine is not installed.");
+        EnsureSuccess(result.Value, "SHA-256 verification", compatibilityFallback: false);
         return true;
     }
 
