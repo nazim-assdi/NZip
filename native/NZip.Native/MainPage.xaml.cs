@@ -249,11 +249,16 @@ public partial class MainPage : ContentPage
     private async Task CreateRecoveryFileAsync()
     {
         if (string.IsNullOrWhiteSpace(_archivePath)) return;
-        var recoveryPath = _archivePath + ".nziprec";
         try
         {
+            var folder = await FolderPicker.Default.PickAsync();
+            if (!folder.IsSuccessful) return;
+            var archiveCopy = Path.Combine(folder.Folder.Path, Path.GetFileName(_archivePath));
+            if (!string.Equals(Path.GetFullPath(_archivePath), Path.GetFullPath(archiveCopy), StringComparison.OrdinalIgnoreCase))
+                File.Copy(_archivePath, archiveCopy, overwrite: false);
+            var recoveryPath = archiveCopy + ".nziprec";
             SetBusy(true, "Building Reed-Solomon recovery record…");
-            await Task.Run(() => _archiveService.CreateRecoveryFile(_archivePath, recoveryPath));
+            await Task.Run(() => _archiveService.CreateRecoveryFile(archiveCopy, recoveryPath));
             SetBusy(false, "Recovery record created.");
             await DisplayAlert("NZip recovery", $"Recovery file saved to:{Environment.NewLine}{recoveryPath}", "Done");
         }
@@ -279,8 +284,13 @@ public partial class MainPage : ContentPage
 
         try
         {
+            var folder = await FolderPicker.Default.PickAsync();
+            if (!folder.IsSuccessful) return;
+            var archiveCopy = Path.Combine(folder.Folder.Path, Path.GetFileName(_archivePath));
+            if (!string.Equals(Path.GetFullPath(_archivePath), Path.GetFullPath(archiveCopy), StringComparison.OrdinalIgnoreCase))
+                File.Copy(_archivePath, archiveCopy, overwrite: false);
             SetBusy(true, "Splitting archive into volumes…");
-            var count = await Task.Run(() => _archiveService.SplitArchive(_archivePath, bytes));
+            var count = await Task.Run(() => _archiveService.SplitArchive(archiveCopy, bytes));
             SetBusy(false, $"Created {count} volume parts.");
             await DisplayAlert("NZip volumes",
                 $"{count} parts and a .nzipvol manifest were saved beside the archive. The original archive was kept.",
@@ -304,8 +314,9 @@ public partial class MainPage : ContentPage
             });
             if (recovery is null) return;
             var recoveryPath = await CopyPickedFileToCacheAsync(recovery);
-            var parent = Path.GetDirectoryName(_archivePath)!;
-            var output = Path.Combine(parent, Path.GetFileName(_archivePath) + ".repaired");
+            var folder = await FolderPicker.Default.PickAsync();
+            if (!folder.IsSuccessful) return;
+            var output = Path.Combine(folder.Folder.Path, Path.GetFileName(_archivePath) + ".repaired");
             if (!await DisplayAlert("Repair archive",
                 $"Repair into a new file? The damaged original will remain unchanged.{Environment.NewLine}{output}",
                 "Repair", "Cancel")) return;
@@ -328,7 +339,9 @@ public partial class MainPage : ContentPage
         {
             var first = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Select first .001 volume part" });
             if (first is null) return;
-            var firstPath = await CopyPickedFileToCacheAsync(first);
+            var firstPath = first.FullPath;
+            if (string.IsNullOrWhiteSpace(firstPath) || !File.Exists(firstPath))
+                throw new FileNotFoundException("The selected volume must be a local file.");
             if (!first.FileName.EndsWith(".001", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Select the first volume part ending in .001.");
 
