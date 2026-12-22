@@ -12,7 +12,6 @@
 #include <new>
 
 namespace {
-constexpr wchar_t kPreviewClsidText[] = L"{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}";
 const CLSID CLSID_NZipPreview =
 { 0xc4f7e22b, 0x6a90, 0x4b2c, { 0x8f, 0x0c, 0x3e, 0x6d, 0x9a, 0x4b, 0x21, 0x01 } };
 
@@ -314,7 +313,7 @@ public:
 
     HRESULT STDMETHODCALLTYPE GetWindow(HWND* window) override {
         if (window == nullptr) return E_POINTER;
-        *window = parent_;
+        *window = window_ != nullptr ? window_ : parent_;
         return S_OK;
     }
 
