@@ -26,20 +26,22 @@ RAR is a closed/proprietary archive format. NZip can open and extract RAR/RAR5 f
 
 Project: `native/NZip.Native/NZip.Native.csproj`
 
-Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. The compatibility archive engine is SharpCompress. Windows now includes the first Rust native engine adapter (native/engine): unencrypted ZIP extraction uses a bounded-memory streaming path, validates entry names before writing, blocks symbolic-link/reparse-point paths, and commits each output file through a same-directory temporary file and rename. Encrypted ZIPs and selective ZIP extraction continue through SharpCompress for compatibility. 7Z AES-256 creation uses the 0.51.0-beta.454 writer API because the previous 0.50.x writer did not expose encrypted 7Z creation.
+Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. Windows uses the Rust native engine in native/engine for unencrypted ZIP and 7Z extraction, ZIP/7Z creation, TAR/TAR.GZ/TAR.ZST creation and extraction, and standalone GZIP/Zstandard decompression and Zstandard compression. The engine uses bounded streaming buffers, extraction size/entry limits, path validation, symlink/reparse-point checks, per-file temporary staging and CRC validation. Android continues to use the SharpCompress compatibility service. Password-protected ZIP/7Z operations remain on SharpCompress so existing AES-256 and 7Z header-encryption behavior stays intact. RAR extraction remains on the compatibility path; RAR creation is not supported.
 
 ### Native engine status (Phase 1)
 
-- **Integrated:** Windows unencrypted ZIP extract-all adapter; UTF-8 C ABI; per-entry staging; 1 MiB copy buffer; preflight validation; Windows reserved-name, absolute-path, traversal, symlink and reparse-point guards.
-- **Compatibility fallback:** Encrypted ZIP, selective extraction, Android, and all non-ZIP formats continue to use the existing SharpCompress service.
-- **Safety boundary:** The Rust ZIP adapter refuses encrypted entries rather than using an unaudited native ZIP password implementation. The existing password-capable compatibility path remains active.
-- **Not yet implemented:** Rust 7z/RAR/TAR adapters, ZSTD and ISO/CAB/WIM adapters, native ZIP creation/encryption, parallel compression, multi-volume archives and recovery records. These are subsequent Phase 1 tasks, not current features.
+- **Native read:** unencrypted ZIP, 7Z, TAR, TAR.GZ, TAR.ZST, standalone GZIP and Zstandard.
+- **Native write:** ZIP64/Deflate ZIP, LZMA2 7Z, TAR, TAR.GZ, TAR.ZST and standalone Zstandard.
+- **Integrity:** ZIP entry CRC32 is checked during extraction and archive test; 7Z test runs a full decompression validation; file SHA-256 calculate/compare functions are exposed through ArchiveService.
+- **Safety:** 1 MiB streaming buffers; entry/total-size/dictionary-memory limits; path traversal and Windows reserved-name checks; symbolic-link/reparse-point rejection; staging before final file placement.
+- **Compatibility path:** encrypted ZIP/7Z, Android, RAR and unsupported archive types continue through SharpCompress. RAR is extraction-only.
+- **Still pending:** native BZIP2/XZ and ISO/CAB/WIM adapters, solid 7Z mode, parallel compression, multi-volume archives, recovery records, SFX and Explorer preview handler. These are not claimed as current features.
 
 ## Build
 
 GitHub Actions workflow: `.github/workflows/native-build.yml`
 
-- Windows x64: self-contained native app packaged as `NZip-Setup-x64.exe`; CI runs Rust unit tests, builds the Windows native engine DLL, and verifies it is packaged beside the app.
+- Windows x64: self-contained app packaged as `NZip-Setup-x64.exe`; CI runs Rust unit/round-trip tests, builds the native engine DLL, and verifies it is packaged beside the app.
 - Android: debug-signed installable APK, including ARM32, ARM64 and x64 ABIs. The Android app remains on the existing SharpCompress path while the Windows native engine is phased in.
 
 The Windows installer registers NZip as an available archive handler. Windows still requires the user to select NZip as the default app in Default Apps settings; the installer does not override another app's preference.
