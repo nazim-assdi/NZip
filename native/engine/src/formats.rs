@@ -628,6 +628,92 @@ pub fn create_zstd_file(input_path: &str, output_path: &str, level: i32) -> Resu
     result
 }
 
+pub fn preview_archive(path: &str) -> Result<String> {
+    const MAX_PREVIEW_ENTRIES: usize = 350;
+    let file_path = Path::new(path);
+    let name = file_path.file_name().unwrap_or_default().to_string_lossy();
+    let lower = name.to_ascii_lowercase();
+    let mut output = String::new();
+    output.push_str("NZip Archive Preview\r\n");
+    output.push_str(&format!("File: {name}\r\n"));
+    output.push_str(&format!("Size: {} bytes\r\n\r\n", fs::metadata(file_path).map_err(io_error)?.len()));
+
+    let mut total = 0_usize;
+    let mut count = 0_usize;
+
+    if lower.ends_with(".zip") {
+        let file = File::open(file_path).map_err(io_error)?;
+        let mut archive = ZipArchive::new(file).map_err(io_error)?;
+        count = archive.len();
+        for index in 0..archive.len().min(MAX_PREVIEW_ENTRIES) {
+            let entry = archive.by_index(index).map_err(io_error)?;
+            let display_name = entry.name().map_err(io_error)?.into_owned();
+            let kind = if entry.is_dir() { "[Folder]" } else if entry.encrypted() { "[Encrypted]" } else { "[File]" };
+            output.push_str(&format!("{kind}  {display_name}  ({} bytes)\r\n", entry.size()));
+            total = total.saturating_add(1);
+        }
+    } else if lower.ends_with(".7z") {
+        let reader = sevenz_rust2::ArchiveReader::open(file_path, sevenz_rust2::Password::empty())
+            .map_err(io_error)?;
+        let files = &reader.archive().files;
+        count = files.len();
+        for entry in files.iter().take(MAX_PREVIEW_ENTRIES) {
+            let kind = if entry.is_directory { "[Folder]" } else { "[File]" };
+            output.push_str(&format!("{kind}  {}  ({} bytes)\r\n", entry.name, entry.size));
+            total = total.saturating_add(1);
+        }
+    } else if lower.ends_with(".cab") {
+        let cabinet = Cabinet::open(file_path).map_err(io_error)?;
+        count = cabinet.entries().len();
+        for entry in cabinet.entries().iter().take(MAX_PREVIEW_ENTRIES) {
+            output.push_str(&format!("[File]  {}  ({} bytes)\r\n", entry.name, entry.size));
+            total = total.saturating_add(1);
+        }
+    } else {
+        let input: Box<dyn Read> = if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+            Box::new(GzDecoder::new(File::open(file_path).map_err(io_error)?))
+        } else if lower.ends_with(".tar.bz2") || lower.ends_with(".tbz2") {
+            Box::new(BzDecoder::new(File::open(file_path).map_err(io_error)?))
+        } else if lower.ends_with(".tar.xz") || lower.ends_with(".txz") {
+            Box::new(XzDecoder::new(File::open(file_path).map_err(io_error)?))
+        } else if lower.ends_with(".tar.zst") || lower.ends_with(".tzst") {
+            Box::new(zstd::stream::read::Decoder::new(File::open(file_path).map_err(io_error)?).map_err(io_error)?)
+        } else if lower.ends_with(".tar") {
+            Box::new(File::open(file_path).map_err(io_error)?)
+        } else {
+            return Err("Explorer preview is not available for this archive format.".into());
+        };
+
+        let mut archive = tar::Archive::new(input);
+        let entries = archive.entries().map_err(io_error)?;
+        let mut names = Vec::new();
+        for item in entries {
+            let entry = item.map_err(io_error)?;
+            let entry_name = entry.path().map_err(io_error)?.to_string_lossy().into_owned();
+            let size = entry.size();
+            let is_directory = entry.header().entry_type().is_dir();
+            names.push((entry_name, size, is_directory));
+            if names.len() >= MAX_PREVIEW_ENTRIES {
+                break;
+            }
+        }
+        // Count is approximate for compressed TAR when the preview cap is reached.
+        count = names.len();
+        for (entry_name, size, is_directory) in names {
+            let kind = if is_directory { "[Folder]" } else { "[File]" };
+            output.push_str(&format!("{kind}  {entry_name}  ({size} bytes)\r\n"));
+            total = total.saturating_add(1);
+        }
+    }
+
+    output.push_str("\r\n");
+    output.push_str(&format!("Showing {total} of {count} entries.\r\n"));
+    if count > MAX_PREVIEW_ENTRIES {
+        output.push_str("Preview list truncated for performance.\r\n");
+    }
+    Ok(output)
+}
+
 pub fn extract_cab(path: &str, destination: &str) -> Result<()> {
     let mut cabinet = Cabinet::open(Path::new(path)).map_err(io_error)?;
     let members: Vec<(String, u64)> = cabinet.entries().iter()
