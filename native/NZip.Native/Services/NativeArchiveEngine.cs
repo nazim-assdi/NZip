@@ -201,7 +201,14 @@ internal static class NativeArchiveEngine
         if (compression is < 0 or > 4) throw new ArgumentOutOfRangeException(nameof(compression));
         return Invoke(
             () => CreateTar(sourcePaths.ToArray(), (nuint)sourcePaths.Count, outputPath, baseDirectory, (uint)compression),
-            compression switch { 0 => "TAR creation", 1 => "TAR.GZ creation", _ => "TAR.ZST creation" },
+            compression switch
+            {
+                0 => "TAR creation",
+                1 => "TAR.GZ creation",
+                2 => "TAR.ZST creation",
+                3 => "TAR.BZ2 creation",
+                _ => "TAR.XZ creation"
+            },
             compatibilityFallback: false);
     }
 
@@ -239,7 +246,9 @@ internal static class NativeArchiveEngine
     {
         uint count = 0;
         var result = Call(() => SplitArchive(archivePath, volumeSize, out count));
-        EnsureSuccess(result ?? Error, "Archive splitting", compatibilityFallback: false);
+        if (result is null)
+            throw new DllNotFoundException("The NZip native archive engine is not installed.");
+        EnsureSuccess(result.Value, "Archive splitting", compatibilityFallback: false);
         return count;
     }
 
