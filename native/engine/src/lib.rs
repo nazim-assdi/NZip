@@ -549,6 +549,36 @@ pub unsafe extern "C" fn nzip_create_7z(
     })
 }
 
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_tar(
+    source_paths: *const *const c_char,
+    source_count: usize,
+    output_path: *const c_char,
+    base_directory: *const c_char,
+    compression: u32,
+) -> i32 {
+    ffi_operation(|| {
+        let sources = ffi_path_list(source_paths, source_count)?;
+        let output = ffi_string(output_path, "Output archive path")?;
+        let base = ffi_optional_string(base_directory, "Base directory")?;
+        formats::create_tar(&sources, &output, base.as_deref(), compression)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_zstd_file(
+    input_path: *const c_char,
+    output_path: *const c_char,
+    level: i32,
+) -> i32 {
+    ffi_operation(|| {
+        let input = ffi_string(input_path, "Input file path")?;
+        let output = ffi_string(output_path, "Output file path")?;
+        formats::create_zstd_file(&input, &output, level)
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn nzip_verify_zip(archive_path: *const c_char) -> i32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
