@@ -10,8 +10,8 @@
     <Nullable>enable</Nullable>
     <ApplicationTitle>NZip</ApplicationTitle>
     <ApplicationId>com.ntech.nzip</ApplicationId>
-    <ApplicationDisplayVersion>2.6.0</ApplicationDisplayVersion>
-    <ApplicationVersion>17</ApplicationVersion>
+    <ApplicationDisplayVersion>2.7.0</ApplicationDisplayVersion>
+    <ApplicationVersion>18</ApplicationVersion>
     <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net11.0-android'">android-arm;android-arm64;android-x64</RuntimeIdentifiers>
     <WindowsPackageType>None</WindowsPackageType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
