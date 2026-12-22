@@ -1,0 +1,20 @@
+[package]
+name = "nzip-engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Native, safety-first archive engine for NZip"
+
+[lib]
+name = "nzip_engine"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+zip = "=9.10.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "unwind"
+strip = "symbols"
