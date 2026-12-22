@@ -102,6 +102,7 @@
             <Button Text="Edit Copy" Clicked="OnEditCopyClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Find" Clicked="OnFindClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Virus Scan" Clicked="OnVirusScanClicked" Style="{StaticResource ToolbarButton}" /> 
+            <Button Text="More" Clicked="OnAdvancedClicked" Style="{StaticResource ToolbarButton}" />
             <Button Text="Info" Clicked="OnInfoClicked" Style="{StaticResource ToolbarButton}" />
         </FlexLayout>
 
