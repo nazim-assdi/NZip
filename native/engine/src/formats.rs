@@ -1,0 +1,690 @@
+use std::{
+    collections::HashSet,
+    fs::{self, File, Metadata, OpenOptions},
+    io::{self, Read, Seek, Write},
+    path::{Component, Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use crc32fast::Hasher as Crc32;
+use flate2::read::GzDecoder;
+use sha2::{Digest, Sha256};
+use sevenz_rust2::{ArchiveEntry, ArchiveWriter, ExtractLimits};
+use zip::{
+    write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter,
+};
+
+const BUFFER_SIZE: usize = 1024 * 1024;
+const MAX_ENTRIES: usize = 1_000_000;
+const MAX_TOTAL_SIZE: u64 = 4 * 1024 * 1024 * 1024 * 1024;
+const SEVEN_Z_MEMORY_LIMIT_KB: usize = 256 * 1024;
+
+static TEMP_ID: AtomicU64 = AtomicU64::new(1);
+
+type Result<T> = std::result::Result<T, String>;
+
+fn io_error(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn safe_relative_name(name: &str) -> Result<PathBuf> {
+    if name.is_empty() || name.contains('\0') {
+        return Err("Archive contains an empty or invalid path.".into());
+    }
+
+    let normalized = name.replace('\\', "/");
+    if normalized.starts_with('/') || Path::new(&normalized).is_absolute() {
+        return Err("Archive contains an absolute path.".into());
+    }
+
+    let trimmed = normalized.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Archive contains an invalid root entry.".into());
+    }
+
+    let mut result = PathBuf::new();
+    for segment in trimmed.split('/') {
+        let upper = segment.split('.').next().unwrap_or(segment).to_ascii_uppercase();
+        let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || (upper.len() == 4
+                && (upper.starts_with("COM") || upper.starts_with("LPT"))
+                && matches!(upper.as_bytes()[3], b'1'..=b'9'));
+
+        if segment.is_empty()
+            || segment == "."
+            || segment == ".."
+            || segment.contains(':')
+            || segment.ends_with('.')
+            || segment.ends_with(' ')
+            || segment.chars().any(|character| character.is_control())
+            || reserved
+        {
+            return Err(format!("Archive contains an unsafe path segment: {segment}"));
+        }
+        result.push(segment);
+    }
+
+    if result.is_absolute()
+        || result.components().any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err("Archive path is not a safe relative path.".into());
+    }
+    Ok(result)
+}
+
+#[cfg(windows)]
+fn is_link_or_reparse(metadata: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    metadata.file_attributes() & 0x400 != 0
+}
+
+#[cfg(not(windows))]
+fn is_link_or_reparse(metadata: &Metadata) -> bool {
+    metadata.file_type().is_symlink()
+}
+
+fn ensure_directory(root: &Path, relative: &Path) -> Result<PathBuf> {
+    let root = fs::canonicalize(root).map_err(io_error)?;
+    let mut current = root.clone();
+
+    for component in relative.components() {
+        let Component::Normal(segment) = component else {
+            return Err("Unsafe directory path component.".into());
+        };
+        current.push(segment);
+
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) => {
+                if is_link_or_reparse(&metadata) || !metadata.is_dir() {
+                    return Err(format!("Refusing to write through a link or non-directory: {}", current.display()));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                fs::create_dir(&current).map_err(io_error)?;
+                let metadata = fs::symlink_metadata(&current).map_err(io_error)?;
+                if is_link_or_reparse(&metadata) || !metadata.is_dir() {
+                    return Err("New extraction directory failed its safety check.".into());
+                }
+            }
+            Err(error) => return Err(io_error(error)),
+        }
+    }
+    Ok(current)
+}
+
+fn ensure_safe_parent(root: &Path, parent: &Path) -> Result<()> {
+    let relative = parent.strip_prefix(root).map_err(io_error)?;
+    ensure_directory(root, relative).map(|_| ())
+}
+
+fn check_file_target(target: &Path) -> Result<()> {
+    match fs::symlink_metadata(target) {
+        Ok(metadata) => {
+            if is_link_or_reparse(&metadata) || !metadata.is_file() {
+                return Err(format!("Refusing to replace a link or non-file: {}", target.display()));
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(io_error(error)),
+    }
+    Ok(())
+}
+
+fn copy_stream<R: Read, W: Write>(
+    input: &mut R,
+    output: &mut W,
+    expected_size: Option<u64>,
+) -> Result<(u64, u32)> {
+    let mut buffer = vec![0_u8; BUFFER_SIZE];
+    let mut total = 0_u64;
+    let mut crc = Crc32::new();
+
+    loop {
+        let read = input.read(&mut buffer).map_err(io_error)?;
+        if read == 0 {
+            break;
+        }
+        total = total
+            .checked_add(read as u64)
+            .ok_or_else(|| "Expanded file size overflowed.".to_owned())?;
+        if let Some(expected) = expected_size {
+            if total > expected {
+                return Err("Expanded file exceeded its declared size.".into());
+            }
+        }
+        crc.update(&buffer[..read]);
+        output.write_all(&buffer[..read]).map_err(io_error)?;
+    }
+
+    if let Some(expected) = expected_size {
+        if total != expected {
+            return Err("Extracted file length did not match archive metadata.".into());
+        }
+    }
+    Ok((total, crc.finalize()))
+}
+
+fn write_stream_atomically<R: Read>(
+    root: &Path,
+    relative: &Path,
+    input: &mut R,
+    expected_size: Option<u64>,
+) -> Result<(u64, u32)> {
+    let parent_relative = relative.parent().unwrap_or_else(|| Path::new(""));
+    let parent = ensure_directory(root, parent_relative)?;
+    let target = root.join(relative);
+    if !target.starts_with(root) {
+        return Err("Output path escapes the selected destination.".into());
+    }
+    check_file_target(&target)?;
+
+    let temporary = parent.join(format!(
+        ".nzip-{}-{}.partial",
+        std::process::id(),
+        TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+
+    let result = (|| -> Result<(u64, u32)> {
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(io_error)?;
+        let copied = copy_stream(input, &mut output, expected_size)?;
+        output.flush().map_err(io_error)?;
+        output.sync_all().map_err(io_error)?;
+        drop(output);
+
+        check_file_target(&target)?;
+        if target.exists() {
+            fs::remove_file(&target).map_err(io_error)?;
+        }
+        fs::rename(&temporary, &target).map_err(io_error)?;
+        Ok(copied)
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn prepare_destination(path: &Path) -> Result<PathBuf> {
+    fs::create_dir_all(path).map_err(io_error)?;
+    let metadata = fs::symlink_metadata(path).map_err(io_error)?;
+    if is_link_or_reparse(&metadata) || !metadata.is_dir() {
+        return Err("Destination must be a normal directory, not a link.".into());
+    }
+    fs::canonicalize(path).map_err(io_error)
+}
+
+fn new_temp_path(parent: &Path, extension: &str) -> Result<PathBuf> {
+    for _ in 0..64 {
+        let serial = TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let path = parent.join(format!(
+            ".nzip-{}-{serial}.{extension}.partial",
+            std::process::id()
+        ));
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => {
+                drop(file);
+                return Ok(path);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(io_error(error)),
+        }
+    }
+    Err("Could not allocate a temporary archive file.".into())
+}
+
+fn commit_archive_file(temporary: &Path, output: &Path) -> Result<()> {
+    let parent = output.parent().ok_or_else(|| "Output archive has no parent folder.".to_owned())?;
+    fs::create_dir_all(parent).map_err(io_error)?;
+    if fs::symlink_metadata(output).is_ok() {
+        let metadata = fs::symlink_metadata(output).map_err(io_error)?;
+        if is_link_or_reparse(&metadata) || !metadata.is_file() {
+            return Err("Refusing to overwrite an output link or non-file.".into());
+        }
+        fs::remove_file(output).map_err(io_error)?;
+    }
+    fs::rename(temporary, output).map_err(io_error)
+}
+
+#[derive(Clone)]
+struct SourceItem {
+    path: PathBuf,
+    name: String,
+    is_directory: bool,
+}
+
+fn collect_sources(paths: &[String], base_directory: Option<&str>, output: &Path) -> Result<Vec<SourceItem>> {
+    if paths.is_empty() {
+        return Err("Select at least one file or folder.".into());
+    }
+
+    let base = match base_directory {
+        Some(value) if !value.trim().is_empty() => Some(fs::canonicalize(value).map_err(io_error)?),
+        _ => None,
+    };
+    let mut output_items = Vec::new();
+
+    fn visit(
+        path: &Path,
+        archive_name: String,
+        output: &Path,
+        result: &mut Vec<SourceItem>,
+    ) -> Result<()> {
+        let metadata = fs::symlink_metadata(path).map_err(io_error)?;
+        if is_link_or_reparse(&metadata) {
+            return Err(format!("Symbolic links are not added to archives: {}", path.display()));
+        }
+        let name = archive_name.trim_end_matches('/').to_owned();
+        if !name.is_empty() {
+            safe_relative_name(&name)?;
+        }
+
+        if metadata.is_dir() {
+            if !name.is_empty() {
+                result.push(SourceItem { path: path.to_path_buf(), name: name.clone(), is_directory: true });
+            }
+            let mut children = fs::read_dir(path)
+                .map_err(io_error)?
+                .map(|item| item.map(|entry| entry.path()).map_err(io_error))
+                .collect::<Result<Vec<_>>>()?;
+            children.sort();
+            for child in children {
+                if fs::canonicalize(&child).ok().as_deref() == fs::canonicalize(output).ok().as_deref() {
+                    continue;
+                }
+                let child_name = if name.is_empty() {
+                    child.file_name().unwrap_or_default().to_string_lossy().into_owned()
+                } else {
+                    format!("{name}/{}", child.file_name().unwrap_or_default().to_string_lossy())
+                };
+                visit(&child, child_name, output, result)?;
+            }
+        } else if metadata.is_file() {
+            result.push(SourceItem { path: path.to_path_buf(), name, is_directory: false });
+        } else {
+            return Err(format!("Unsupported special file in source selection: {}", path.display()));
+        }
+        Ok(())
+    }
+
+    for value in paths {
+        let path = fs::canonicalize(value).map_err(io_error)?;
+        let metadata = fs::symlink_metadata(&path).map_err(io_error)?;
+        if is_link_or_reparse(&metadata) {
+            return Err(format!("Symbolic links are not added to archives: {}", path.display()));
+        }
+
+        let name = if let Some(base) = &base {
+            let relative = path.strip_prefix(base).map_err(|_| {
+                format!("Selected input is outside the base folder: {}", path.display())
+            })?;
+            relative.to_string_lossy().replace('\\', "/")
+        } else if metadata.is_dir() {
+            path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+        } else {
+            path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+        };
+        visit(&path, name, output, &mut output_items)?;
+    }
+
+    let mut names = HashSet::new();
+    for item in &output_items {
+        let key = item.name.to_ascii_lowercase();
+        if !names.insert(key) {
+            return Err(format!("Two selected files have the same archive path: {}", item.name));
+        }
+    }
+
+    Ok(output_items)
+}
+
+pub fn create_zip(paths: &[String], output: &str, base_directory: Option<&str>) -> Result<()> {
+    let target = Path::new(output);
+    let parent = target.parent().ok_or_else(|| "Output archive has no parent folder.".to_owned())?;
+    fs::create_dir_all(parent).map_err(io_error)?;
+    let temporary = new_temp_path(parent, "zip")?;
+
+    let result = (|| -> Result<()> {
+        let sources = collect_sources(paths, base_directory, target)?;
+        let file = OpenOptions::new().read(true).write(true).open(&temporary).map_err(io_error)?;
+        let mut writer = ZipWriter::new(file);
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .large_file(true)
+            .compression_level(Some(6));
+
+        for item in sources {
+            let name = if item.is_directory { format!("{}/", item.name) } else { item.name.clone() };
+            if item.is_directory {
+                writer.add_directory(name, options).map_err(io_error)?;
+            } else {
+                writer.start_file(name, options).map_err(io_error)?;
+                let mut source = File::open(&item.path).map_err(io_error)?;
+                let mut buffer = vec![0_u8; BUFFER_SIZE];
+                loop {
+                    let read = source.read(&mut buffer).map_err(io_error)?;
+                    if read == 0 { break; }
+                    writer.write_all(&buffer[..read]).map_err(io_error)?;
+                }
+            }
+        }
+
+        let file = writer.finish().map_err(io_error)?;
+        file.sync_all().map_err(io_error)?;
+        commit_archive_file(&temporary, target)
+    })();
+
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result
+}
+
+pub fn create_7z(paths: &[String], output: &str, base_directory: Option<&str>) -> Result<()> {
+    let target = Path::new(output);
+    let parent = target.parent().ok_or_else(|| "Output archive has no parent folder.".to_owned())?;
+    fs::create_dir_all(parent).map_err(io_error)?;
+    let temporary = new_temp_path(parent, "7z")?;
+
+    let result = (|| -> Result<()> {
+        let sources = collect_sources(paths, base_directory, target)?;
+        let mut writer = ArchiveWriter::create(&temporary).map_err(io_error)?;
+        for item in sources {
+            if item.is_directory {
+                let entry = ArchiveEntry::new_directory(&item.name);
+                writer.push_archive_entry(entry, None::<File>).map_err(io_error)?;
+            } else {
+                let entry = ArchiveEntry::from_path(&item.path, item.name.clone());
+                let input = File::open(&item.path).map_err(io_error)?;
+                writer.push_archive_entry(entry, Some(input)).map_err(io_error)?;
+            }
+        }
+        let file = writer.finish().map_err(io_error)?;
+        file.sync_all().map_err(io_error)?;
+        commit_archive_file(&temporary, target)
+    })();
+
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result
+}
+
+pub fn extract_7z(archive_path: &str, destination: &str) -> Result<()> {
+    let root = prepare_destination(Path::new(destination))?;
+    let staging_name = format!(
+        ".nzip-stage-{}-{}",
+        std::process::id(),
+        TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    );
+    let staging = root.join(staging_name);
+    fs::create_dir(&staging).map_err(io_error)?;
+
+    let limits = ExtractLimits::new()
+        .max_entries(MAX_ENTRIES)
+        .max_total_size(MAX_TOTAL_SIZE)
+        .max_memory_kb(SEVEN_Z_MEMORY_LIMIT_KB);
+
+    let extraction = sevenz_rust2::decompress_file_with_limits(archive_path, &staging, limits)
+        .map_err(io_error);
+
+    let commit = if extraction.is_ok() {
+        commit_staged_tree(&staging, &root)
+    } else {
+        Err(extraction.err().unwrap_or_else(|| "7z extraction failed.".into()))
+    };
+
+    let cleanup = fs::remove_dir_all(&staging).map_err(io_error);
+    commit?;
+    cleanup?;
+    Ok(())
+}
+
+fn commit_staged_tree(stage: &Path, destination: &Path) -> Result<()> {
+    fn walk(stage: &Path, root: &Path, current: &Path) -> Result<()> {
+        let mut children = fs::read_dir(current)
+            .map_err(io_error)?
+            .map(|item| item.map(|entry| entry.path()).map_err(io_error))
+            .collect::<Result<Vec<_>>>()?;
+        children.sort();
+
+        for child in children {
+            let metadata = fs::symlink_metadata(&child).map_err(io_error)?;
+            if is_link_or_reparse(&metadata) {
+                return Err("7z archive contains a symbolic link or reparse point.".into());
+            }
+            let relative = child.strip_prefix(stage).map_err(io_error)?;
+            let archive_name = relative.to_string_lossy().replace('\\', "/");
+            let safe = safe_relative_name(&archive_name)?;
+
+            if metadata.is_dir() {
+                ensure_directory(root, &safe)?;
+                walk(stage, root, &child)?;
+            } else if metadata.is_file() {
+                let mut source = File::open(&child).map_err(io_error)?;
+                write_stream_atomically(root, &safe, &mut source, Some(metadata.len()))?;
+            } else {
+                return Err("7z archive contains an unsupported filesystem entry.".into());
+            }
+        }
+        Ok(())
+    }
+
+    walk(stage, destination, stage)
+}
+
+pub fn extract_tar(path: &str, destination: &str, compression: u32) -> Result<()> {
+    let file = File::open(path).map_err(io_error)?;
+    match compression {
+        0 => extract_tar_reader(file, destination),
+        1 => extract_tar_reader(GzDecoder::new(file), destination),
+        2 => {
+            let decoder = zstd::stream::read::Decoder::new(file).map_err(io_error)?;
+            extract_tar_reader(decoder, destination)
+        }
+        _ => Err("Unknown TAR compression mode.".into()),
+    }
+}
+
+fn extract_tar_reader<R: Read>(reader: R, destination: &str) -> Result<()> {
+    let root = prepare_destination(Path::new(destination))?;
+    let mut archive = tar::Archive::new(reader);
+    let entries = archive.entries().map_err(io_error)?;
+    let mut total_size = 0_u64;
+    let mut count = 0_usize;
+
+    for entry_result in entries {
+        count += 1;
+        if count > MAX_ENTRIES {
+            return Err("TAR archive exceeds the entry safety limit.".into());
+        }
+        let mut entry = entry_result.map_err(io_error)?;
+        let name = entry.path().map_err(io_error)?.to_string_lossy().replace('\\', "/");
+        let relative = safe_relative_name(&name)?;
+        let kind = entry.header().entry_type();
+
+        if kind.is_dir() {
+            ensure_directory(&root, &relative)?;
+            continue;
+        }
+        if !kind.is_file() {
+            return Err(format!("TAR links and special entries are blocked: {name}"));
+        }
+
+        let declared = entry.size();
+        total_size = total_size.checked_add(declared)
+            .ok_or_else(|| "TAR size metadata overflowed.".to_owned())?;
+        if total_size > MAX_TOTAL_SIZE {
+            return Err("TAR archive exceeds the extraction size limit.".into());
+        }
+        write_stream_atomically(&root, &relative, &mut entry, Some(declared))?;
+    }
+    Ok(())
+}
+
+pub fn extract_gzip_file(path: &str, destination: &str) -> Result<()> {
+    let input = File::open(path).map_err(io_error)?;
+    let output_name = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
+    let output_name = output_name.strip_suffix(".gz").or_else(|| output_name.strip_suffix(".GZ"))
+        .filter(|value| !value.is_empty())
+        .unwrap_or("decompressed");
+    let relative = safe_relative_name(output_name)?;
+    let root = prepare_destination(Path::new(destination))?;
+    let mut decoder = GzDecoder::new(input);
+    write_stream_atomically(&root, &relative, &mut decoder, None)?;
+    Ok(())
+}
+
+pub fn extract_zstd_file(path: &str, destination: &str) -> Result<()> {
+    let input = File::open(path).map_err(io_error)?;
+    let output_name = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
+    let output_name = output_name.strip_suffix(".zst").or_else(|| output_name.strip_suffix(".ZST"))
+        .filter(|value| !value.is_empty())
+        .unwrap_or("decompressed");
+    let relative = safe_relative_name(output_name)?;
+    let root = prepare_destination(Path::new(destination))?;
+    let mut decoder = zstd::stream::read::Decoder::new(input).map_err(io_error)?;
+    write_stream_atomically(&root, &relative, &mut decoder, None)?;
+    Ok(())
+}
+
+pub fn verify_zip(path: &str) -> Result<()> {
+    let file = File::open(path).map_err(io_error)?;
+    let mut archive = ZipArchive::new(file).map_err(io_error)?;
+    if archive.len() > MAX_ENTRIES {
+        return Err("ZIP archive exceeds the entry safety limit.".into());
+    }
+
+    let mut total_size = 0_u64;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(io_error)?;
+        if entry.encrypted() {
+            return Err("Encrypted ZIP verification is handled by the compatibility engine.".into());
+        }
+        let expected_crc = entry.crc32();
+        let expected_size = entry.size();
+        total_size = total_size.checked_add(expected_size)
+            .ok_or_else(|| "ZIP size metadata overflowed.".to_owned())?;
+        if total_size > MAX_TOTAL_SIZE {
+            return Err("ZIP archive exceeds the verification size limit.".into());
+        }
+
+        let mut crc = Crc32::new();
+        let mut buffer = vec![0_u8; BUFFER_SIZE];
+        let mut copied = 0_u64;
+        loop {
+            let read = entry.read(&mut buffer).map_err(io_error)?;
+            if read == 0 { break; }
+            copied = copied.checked_add(read as u64)
+                .ok_or_else(|| "ZIP entry length overflowed.".to_owned())?;
+            if copied > expected_size {
+                return Err("ZIP entry expanded beyond its declared size.".into());
+            }
+            crc.update(&buffer[..read]);
+        }
+        if copied != expected_size || crc.finalize() != expected_crc {
+            return Err(format!("ZIP CRC/size verification failed: {}", entry.name()));
+        }
+    }
+    Ok(())
+}
+
+pub fn verify_7z(path: &str) -> Result<()> {
+    let staging = std::env::temp_dir().join(format!(
+        "nzip-verify-{}-{}",
+        std::process::id(),
+        TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir(&staging).map_err(io_error)?;
+    let limits = ExtractLimits::new()
+        .max_entries(MAX_ENTRIES)
+        .max_total_size(MAX_TOTAL_SIZE)
+        .max_memory_kb(SEVEN_Z_MEMORY_LIMIT_KB);
+    let verify = sevenz_rust2::decompress_file_with_limits(path, &staging, limits)
+        .map_err(io_error);
+    let cleanup = fs::remove_dir_all(&staging).map_err(io_error);
+    verify?;
+    cleanup?;
+    Ok(())
+}
+
+pub fn sha256_file(path: &str) -> Result<String> {
+    let mut file = File::open(path).map_err(io_error)?;
+    let mut digest = Sha256::new();
+    let mut buffer = vec![0_u8; BUFFER_SIZE];
+    loop {
+        let read = file.read(&mut buffer).map_err(io_error)?;
+        if read == 0 { break; }
+        digest.update(&buffer[..read]);
+    }
+    let bytes = digest.finalize();
+    let mut output = String::with_capacity(64);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut output, "{byte:02x}");
+    }
+    Ok(output)
+}
+
+pub fn verify_sha256(path: &str, expected: &str) -> Result<()> {
+    let expected = expected.trim();
+    if expected.len() != 64 || !expected.bytes().all(|value| value.is_ascii_hexdigit()) {
+        return Err("Expected SHA-256 must contain exactly 64 hexadecimal characters.".into());
+    }
+    let actual = sha256_file(path)?;
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err("SHA-256 checksum mismatch.".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn zip_create_extract_and_crc_verify_round_trip() {
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("source");
+        fs::create_dir_all(source.join("nested")).unwrap();
+        fs::write(source.join("nested/hello.txt"), b"NZip native engine test").unwrap();
+        let archive = temp.path().join("test.zip");
+        let destination = temp.path().join("out");
+        create_zip(
+            &[source.join("nested/hello.txt").to_string_lossy().into_owned()],
+            archive.to_str().unwrap(),
+            Some(source.to_str().unwrap()),
+        ).unwrap();
+        verify_zip(archive.to_str().unwrap()).unwrap();
+        super::super::extract_zip_for_tests(archive.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
+        assert_eq!(fs::read(destination.join("nested/hello.txt")).unwrap(), b"NZip native engine test");
+    }
+
+    #[test]
+    fn sha256_matches_known_abc_vector() {
+        let temp = tempdir().unwrap();
+        let file = temp.path().join("abc.txt");
+        fs::write(&file, b"abc").unwrap();
+        let digest = sha256_file(file.to_str().unwrap()).unwrap();
+        assert_eq!(digest, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        verify_sha256(file.to_str().unwrap(), &digest).unwrap();
+        assert!(verify_sha256(file.to_str().unwrap(), &"0".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn zstd_single_file_round_trip() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("plain.txt");
+        let compressed = temp.path().join("plain.txt.zst");
+        let destination = temp.path().join("out");
+        fs::write(&input, b"zstd streaming round trip").unwrap();
+        let mut source = File::open(&input).unwrap();
+        let mut output = File::create(&compressed).unwrap();
+        let mut encoder = zstd::stream::write::Encoder::new(&mut output, 3).unwrap();
+        io::copy(&mut source, &mut encoder).unwrap();
+        encoder.finish().unwrap();
+        extract_zstd_file(compressed.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
+        assert_eq!(fs::read(destination.join("plain.txt")).unwrap(), b"zstd streaming round trip");
+    }
+}
