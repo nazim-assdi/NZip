@@ -10,6 +10,8 @@ use std::{
 
 use zip::ZipArchive;
 
+mod formats;
+
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_TOTAL_UNCOMPRESSED: u64 = 4 * 1024 * 1024 * 1024 * 1024;
 const COPY_BUFFER_BYTES: usize = 1024 * 1024;
@@ -321,7 +323,7 @@ fn ffi_string(pointer: *const c_char, label: &str) -> Result<String, String> {
 
 #[no_mangle]
 pub extern "C" fn nzip_engine_version() -> *const c_char {
-    static VERSION: &[u8] = b"0.1.0\0";
+    static VERSION: &[u8] = b"0.2.0\0";
     VERSION.as_ptr().cast()
 }
 
@@ -405,4 +407,182 @@ mod tests {
             assert!(validate_entry_name(name).is_err(), "accepted {name}");
         }
     }
+}
+
+
+fn ffi_operation<F>(operation: F) -> i32
+where
+    F: FnOnce() -> Result<(), String>,
+{
+    match catch_unwind(AssertUnwindSafe(operation)) {
+        Ok(Ok(())) => {
+            set_last_error("");
+            NZIP_OK
+        }
+        Ok(Err(error)) => {
+            set_last_error(&error);
+            NZIP_ERROR
+        }
+        Err(payload) => {
+            let detail = payload
+                .downcast_ref::<&str>()
+                .map(|value| (*value).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "Native archive engine panicked.".to_owned());
+            set_last_error(&detail);
+            NZIP_ERROR
+        }
+    }
+}
+
+unsafe fn ffi_path_list(pointer: *const *const c_char, count: usize) -> Result<Vec<String>, String> {
+    if pointer.is_null() || count == 0 || count > MAX_ENTRIES {
+        return Err("Invalid source path list.".into());
+    }
+    let pointers = std::slice::from_raw_parts(pointer, count);
+    pointers
+        .iter()
+        .map(|item| ffi_string(*item, "Source path"))
+        .collect()
+}
+
+unsafe fn ffi_optional_string(pointer: *const c_char, label: &str) -> Result<Option<String>, String> {
+    if pointer.is_null() {
+        Ok(None)
+    } else {
+        ffi_string(pointer, label).map(Some)
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_7z(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    let result = ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Archive path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_7z(&archive_path, &destination)
+    });
+    if result == NZIP_ERROR {
+        // The existing SharpCompress path remains the password/compatibility
+        // handler. Let it retry encrypted or unsupported 7z variants.
+        NZIP_ENCRYPTED_FALLBACK
+    } else {
+        result
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_tar(
+    archive_path: *const c_char,
+    destination: *const c_char,
+    compression: u32,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Archive path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_tar(&archive_path, &destination, compression)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_gzip_file(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Compressed file path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_gzip_file(&archive_path, &destination)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_zstd_file(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Compressed file path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_zstd_file(&archive_path, &destination)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_zip(
+    source_paths: *const *const c_char,
+    source_count: usize,
+    output_path: *const c_char,
+    base_directory: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let sources = ffi_path_list(source_paths, source_count)?;
+        let output = ffi_string(output_path, "Output archive path")?;
+        let base = ffi_optional_string(base_directory, "Base directory")?;
+        formats::create_zip(&sources, &output, base.as_deref())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_7z(
+    source_paths: *const *const c_char,
+    source_count: usize,
+    output_path: *const c_char,
+    base_directory: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let sources = ffi_path_list(source_paths, source_count)?;
+        let output = ffi_string(output_path, "Output archive path")?;
+        let base = ffi_optional_string(base_directory, "Base directory")?;
+        formats::create_7z(&sources, &output, base.as_deref())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_verify_zip(archive_path: *const c_char) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Archive path")?;
+        formats::verify_zip(&archive_path)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_verify_7z(archive_path: *const c_char) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Archive path")?;
+        formats::verify_7z(&archive_path)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_sha256_file(
+    file_path: *const c_char,
+    output_hex: *mut c_char,
+    output_capacity: usize,
+) -> i32 {
+    ffi_operation(|| {
+        if output_hex.is_null() || output_capacity < 65 {
+            return Err("SHA-256 output buffer must hold at least 65 bytes.".into());
+        }
+        let file_path = ffi_string(file_path, "File path")?;
+        let digest = formats::sha256_file(&file_path)?;
+        let bytes = digest.as_bytes();
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), output_hex.cast::<u8>(), bytes.len());
+        *output_hex.add(bytes.len()) = 0;
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_verify_sha256(
+    file_path: *const c_char,
+    expected_hex: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let file_path = ffi_string(file_path, "File path")?;
+        let expected = ffi_string(expected_hex, "Expected SHA-256")?;
+        formats::verify_sha256(&file_path, &expected)
+    })
 }
