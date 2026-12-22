@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using NZip.Native.Models;
 using SharpCompress.Archives;
 using SharpCompress.Common;
@@ -41,10 +42,10 @@ public sealed class ArchiveService
     {
 #if WINDOWS
         if ((selected is null || selected.Count == 0) &&
-            string.Equals(Path.GetExtension(archivePath), ".zip", StringComparison.OrdinalIgnoreCase) &&
-            NativeArchiveEngine.TryExtractZip(archivePath, destination))
+            string.IsNullOrWhiteSpace(password) &&
+            NativeArchiveEngine.TryExtractArchive(archivePath, destination))
         {
-            progress?.Invoke(100, "Native ZIP extraction complete");
+            progress?.Invoke(100, "Native archive extraction complete");
             return;
         }
 #endif
@@ -104,6 +105,13 @@ public sealed class ArchiveService
 
     public void Test(string path, string? password, Action<int, string>? progress, CancellationToken token = default)
     {
+#if WINDOWS
+        if (string.IsNullOrWhiteSpace(password) && NativeArchiveEngine.TryVerifyArchive(path))
+        {
+            progress?.Invoke(100, "Native CRC/integrity verification passed");
+            return;
+        }
+#endif
         using var archive = ArchiveFactory.OpenArchive(path, Options(password));
         var files = archive.Entries.Where(entry => !entry.IsDirectory).ToList();
         var total = Math.Max(1, files.Count);
@@ -133,6 +141,25 @@ public sealed class ArchiveService
             }
         }
         progress?.Invoke(100, "Integrity test passed");
+    }
+
+    public string ComputeSha256(string filePath)
+    {
+#if WINDOWS
+        return NativeArchiveEngine.GetSha256(filePath);
+#else
+        using var input = File.OpenRead(filePath);
+        return Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
+#endif
+    }
+
+    public bool VerifySha256(string filePath, string expectedHex)
+    {
+#if WINDOWS
+        return NativeArchiveEngine.VerifySha256Hash(filePath, expectedHex);
+#else
+        return string.Equals(ComputeSha256(filePath), expectedHex.Trim(), StringComparison.OrdinalIgnoreCase);
+#endif
     }
 
     public string ReadTextEntry(string path, string key, string? password = null, int maxBytes = 262144)
@@ -223,6 +250,14 @@ public sealed class ArchiveService
     {
         var files = sourceFiles.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count == 0) throw new InvalidOperationException("Select at least one file.");
+#if WINDOWS
+        if (string.IsNullOrWhiteSpace(password) &&
+            NativeArchiveEngine.TryCreateArchive(files, outputPath, sevenZip, baseDirectory))
+        {
+            progress?.Invoke(100, sevenZip ? "Native 7Z archive created" : "Native ZIP archive created");
+            return;
+        }
+#endif
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
         using var output = new FileStream(outputPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 131072, FileOptions.SequentialScan);
         IWriter writer;
