@@ -482,3 +482,51 @@ pub fn repair_archive(source_path: &str, recovery_path: &str, output_path: &str)
     }
     result
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn split_and_join_volume_round_trip() {
+        let temp = tempdir().unwrap();
+        let archive = temp.path().join("sample.zip");
+        let joined = temp.path().join("joined.zip");
+        let content: Vec<u8> = (0..(3 * 1024 * 1024 + 123)).map(|index| (index % 251) as u8).collect();
+        fs::write(&archive, &content).unwrap();
+
+        let count = split_archive(archive.to_str().unwrap(), 1024 * 1024).unwrap();
+        assert_eq!(count, 4);
+        let first = temp.path().join("sample.zip.001");
+        join_archive_volumes(first.to_str().unwrap(), joined.to_str().unwrap()).unwrap();
+        assert_eq!(fs::read(&joined).unwrap(), content);
+    }
+
+    #[test]
+    fn recovery_sidecar_repairs_two_damaged_shards() {
+        let temp = tempdir().unwrap();
+        let original = temp.path().join("sample.zip");
+        let damaged = temp.path().join("damaged.zip");
+        let recovery = temp.path().join("sample.zip.nziprec");
+        let repaired = temp.path().join("repaired.zip");
+
+        let content: Vec<u8> = (0..(5 * 1024 * 1024 + 777)).map(|index| ((index * 17) % 251) as u8).collect();
+        fs::write(&original, &content).unwrap();
+        create_recovery_file(original.to_str().unwrap(), recovery.to_str().unwrap()).unwrap();
+        fs::copy(&original, &damaged).unwrap();
+
+        {
+            let mut file = OpenOptions::new().read(true).write(true).open(&damaged).unwrap();
+            file.seek(SeekFrom::Start(111)).unwrap();
+            file.write_all(b"corrupted one").unwrap();
+            file.seek(SeekFrom::Start(2 * RECOVERY_SHARD_SIZE as u64 + 513)).unwrap();
+            file.write_all(b"corrupted two").unwrap();
+            file.sync_all().unwrap();
+        }
+
+        repair_archive(damaged.to_str().unwrap(), recovery.to_str().unwrap(), repaired.to_str().unwrap()).unwrap();
+        assert_eq!(fs::read(&repaired).unwrap(), content);
+    }
+}
