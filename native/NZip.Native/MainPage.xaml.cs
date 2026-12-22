@@ -146,6 +146,18 @@ public partial class MainPage : ContentPage
 #if WINDOWS
         try
         {
+            if (Path.GetExtension(archivePath).Equals(".iso", StringComparison.OrdinalIgnoreCase))
+            {
+                var isoAction = await DisplayActionSheet("ISO image", "Cancel", null,
+                    "Extract ISO contents", "Mount ISO in Windows");
+                if (isoAction == "Mount ISO in Windows")
+                {
+                    await MountIsoImageAsync(archivePath);
+                    return;
+                }
+                if (isoAction != "Extract ISO contents") return;
+            }
+
             var destination = await FolderPicker.Default.PickAsync();
             if (!destination.IsSuccessful) return;
             SetBusy(true, $"Extracting {displayName}…");
@@ -162,6 +174,38 @@ public partial class MainPage : ContentPage
         }
 #else
         await DisplayAlert("NZip", "ISO and CAB extraction is currently available in the Windows version.", "Close");
+#endif
+    }
+
+    private async Task MountIsoImageAsync(string imagePath)
+    {
+#if WINDOWS
+        try
+        {
+            var escaped = imagePath.Replace("'", "''");
+            var command = $"Mount-DiskImage -ImagePath '{escaped}'";
+            var start = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -Command \"{command}\"",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Normal
+            };
+            SetBusy(true, "Mounting ISO image…");
+            using var process = Process.Start(start)
+                ?? throw new InvalidOperationException("Windows could not start the ISO mounting command.");
+            await Task.Run(process.WaitForExit);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Windows ISO mount failed with exit code {process.ExitCode}.");
+            SetBusy(false, "ISO mounted in Windows.");
+            await DisplayAlert("ISO mounted", "The ISO image is now available as a virtual drive in File Explorer.", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "ISO mount failed.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
 #endif
     }
 
