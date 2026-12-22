@@ -499,7 +499,13 @@ fn extract_tar_reader<R: Read>(reader: R, destination: &str) -> Result<()> {
             return Err("TAR archive exceeds the entry safety limit.".into());
         }
         let mut entry = entry_result.map_err(io_error)?;
-        let name = entry.path().map_err(io_error)?.to_string_lossy().replace('\\', "/");
+        let mut name = entry.path().map_err(io_error)?.to_string_lossy().replace('\\', "/");
+        while name.starts_with("./") {
+            name = name[2..].to_owned();
+        }
+        if name.is_empty() || name == "." {
+            continue;
+        }
         let relative = safe_relative_name(&name)?;
         let kind = entry.header().entry_type();
 
@@ -691,5 +697,48 @@ mod tests {
         encoder.finish().unwrap();
         extract_zstd_file(compressed.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
         assert_eq!(fs::read(destination.join("plain.txt")).unwrap(), b"zstd streaming round trip");
+    }
+
+    #[test]
+    fn sevenz_native_create_and_extract_round_trip() {
+        let temp = tempdir().unwrap();
+        let source_dir = temp.path().join("source");
+        fs::create_dir_all(source_dir.join("nested")).unwrap();
+        fs::write(source_dir.join("nested/data.txt"), b"native 7z round trip").unwrap();
+        let archive = temp.path().join("test.7z");
+        let destination = temp.path().join("7z-out");
+
+        create_7z(
+            &[source_dir.join("nested/data.txt").to_string_lossy().into_owned()],
+            archive.to_str().unwrap(),
+            Some(source_dir.to_str().unwrap()),
+        ).unwrap();
+        verify_7z(archive.to_str().unwrap()).unwrap();
+        extract_7z(archive.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
+
+        assert_eq!(fs::read(destination.join("nested/data.txt")).unwrap(), b"native 7z round trip");
+    }
+
+    #[test]
+    fn tar_gzip_extracts_common_dot_root_paths() {
+        use flate2::Compression;
+
+        let temp = tempdir().unwrap();
+        let archive_path = temp.path().join("test.tar.gz");
+        let output_path = temp.path().join("tar-out");
+        let file = File::create(&archive_path).unwrap();
+        let encoder = flate2::write::GzEncoder::new(file, Compression::default());
+        let mut builder = tar::Builder::new(encoder);
+
+        let mut header = tar::Header::new_gnu();
+        header.set_size(8);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append_data(&mut header, "./folder/a.txt", &b"tar data"[..]).unwrap();
+        let encoder = builder.into_inner().unwrap();
+        encoder.finish().unwrap();
+
+        extract_tar(archive_path.to_str().unwrap(), output_path.to_str().unwrap(), 1).unwrap();
+        assert_eq!(fs::read(output_path.join("folder/a.txt")).unwrap(), b"tar data");
     }
 }
