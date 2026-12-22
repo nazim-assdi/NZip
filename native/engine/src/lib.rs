@@ -551,18 +551,37 @@ pub unsafe extern "C" fn nzip_create_7z(
 
 #[no_mangle]
 pub unsafe extern "C" fn nzip_verify_zip(archive_path: *const c_char) -> i32 {
-    ffi_operation(|| {
+    let result = catch_unwind(AssertUnwindSafe(|| {
         let archive_path = ffi_string(archive_path, "Archive path")?;
         formats::verify_zip(&archive_path)
-    })
+    }));
+    match result {
+        Ok(Ok(())) => {
+            set_last_error("");
+            NZIP_OK
+        }
+        Ok(Err(error)) if error.starts_with("Encrypted ZIP") => {
+            set_last_error(&error);
+            NZIP_ENCRYPTED_FALLBACK
+        }
+        Ok(Err(error)) => {
+            set_last_error(&error);
+            NZIP_ERROR
+        }
+        Err(_) => {
+            set_last_error("Native ZIP verification panicked.");
+            NZIP_ERROR
+        }
+    }
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn nzip_verify_7z(archive_path: *const c_char) -> i32 {
-    ffi_operation(|| {
+    let result = ffi_operation(|| {
         let archive_path = ffi_string(archive_path, "Archive path")?;
         formats::verify_7z(&archive_path)
-    })
+    });
+    if result == NZIP_ERROR { NZIP_ENCRYPTED_FALLBACK } else { result }
 }
 
 #[no_mangle]
