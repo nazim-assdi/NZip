@@ -26,22 +26,24 @@ RAR is a closed/proprietary archive format. NZip can open and extract RAR/RAR5 f
 
 Project: `native/NZip.Native/NZip.Native.csproj`
 
-Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. Windows uses the Rust native engine in native/engine for unencrypted ZIP and 7Z extraction, ZIP/7Z creation, TAR/TAR.GZ/TAR.ZST creation and extraction, and standalone GZIP/Zstandard decompression and Zstandard compression. The engine uses bounded streaming buffers, extraction size/entry limits, path validation, symlink/reparse-point checks, per-file temporary staging and CRC validation. Android continues to use the SharpCompress compatibility service. Password-protected ZIP/7Z operations remain on SharpCompress so existing AES-256 and 7Z header-encryption behavior stays intact. RAR extraction remains on the compatibility path; RAR creation is not supported.
+Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. Windows uses the Rust native engine in native/engine for ZIP/ZIP64, solid multi-threaded LZMA2 7Z, TAR/TAR.GZ/TAR.ZST/TAR.BZ2/TAR.XZ, standalone GZIP/Zstandard/BZIP2/XZ, ISO9660/Joliet and CAB extraction. WIM image deployment uses Windows DISM with an elevation prompt. The engine uses bounded streaming buffers, entry/size/dictionary-memory limits, path validation, symlink/reparse-point checks, per-file staging, CRC checks and SHA-256. Android continues to use the SharpCompress compatibility service. Password-protected ZIP/7Z and RAR extraction remain on the compatibility path; RAR creation is not supported.
 
 ### Native engine status (Phase 1)
 
-- **Native read:** unencrypted ZIP, 7Z, TAR, TAR.GZ, TAR.ZST, standalone GZIP and Zstandard.
-- **Native write:** ZIP64/Deflate ZIP, LZMA2 7Z, TAR, TAR.GZ, TAR.ZST and standalone Zstandard.
-- **Integrity:** ZIP entry CRC32 is checked during extraction and archive test; 7Z test runs a full decompression validation; file SHA-256 calculate/compare functions are exposed through ArchiveService.
-- **Safety:** 1 MiB streaming buffers; entry/total-size/dictionary-memory limits; path traversal and Windows reserved-name checks; symbolic-link/reparse-point rejection; staging before final file placement.
-- **Compatibility path:** encrypted ZIP/7Z, Android, RAR and unsupported archive types continue through SharpCompress. RAR is extraction-only.
-- **Still pending:** native BZIP2/XZ and ISO/CAB/WIM adapters, solid 7Z mode, parallel compression, multi-volume archives, recovery records, SFX and Explorer preview handler. These are not claimed as current features.
+- **Native read:** unencrypted ZIP/ZIP64, 7Z, TAR, TAR.GZ/TAR.ZST/TAR.BZ2/TAR.XZ, standalone GZIP/Zstandard/BZIP2/XZ, CAB and ISO9660/Joliet.
+- **Native write:** ZIP64/Deflate ZIP, solid LZMA2 7Z with a CPU-threaded encoder, TAR and compressed TAR variants, standalone Zstandard/BZIP2/XZ.
+- **Advanced operations:** `.001/.002` split volumes with a SHA-256 manifest; Reed–Solomon recovery sidecar (8 data + 2 parity shards per stripe) and repair to a separate output file.
+- **Windows integration:** ISO mount via Windows PowerShell/DiskImage and WIM apply via elevated DISM; native out-of-process Explorer preview COM handler for ZIP/7Z/TAR/CAB and compressed TAR listings.
+- **Integrity:** ZIP CRC32 is checked during extraction/test; 7Z test runs decompression validation; file SHA-256 calculate/compare functions are available.
+- **Safety:** bounded streaming buffers; entry/total-size/dictionary-memory limits; path traversal and Windows reserved-name checks; symbolic-link/reparse-point rejection; temporary staging before final file placement.
+- **Compatibility path:** encrypted ZIP/7Z, Android and RAR extraction continue through SharpCompress. RAR creation is unsupported.
+- **Scope limits:** ISO extraction currently handles ISO9660/Joliet (not UDF/Rock Ridge or multi-extent files). WIM uses DISM image apply, not the Rust extractor. Explorer preview is a text listing, not file-content rendering. These additions still require CI/runtime validation before being called release-ready.
 
 ## Build
 
 GitHub Actions workflow: `.github/workflows/native-build.yml`
 
-- Windows x64: self-contained app packaged as `NZip-Setup-x64.exe`; CI runs Rust unit/round-trip tests, builds the native engine DLL, and verifies it is packaged beside the app.
+- Windows x64: self-contained app packaged as `NZip-Setup-x64.exe`; CI runs Rust unit/round-trip tests, builds the native engine DLL and native COM preview handler, and verifies both are packaged for Explorer.
 - Android: debug-signed installable APK, including ARM32, ARM64 and x64 ABIs. The Android app remains on the existing SharpCompress path while the Windows native engine is phased in.
 
 The Windows installer registers NZip as an available archive handler. Windows still requires the user to select NZip as the default app in Default Apps settings; the installer does not override another app's preference.
