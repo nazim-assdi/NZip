@@ -120,9 +120,19 @@ pub fn split_archive(path: &str, volume_size: u64) -> Result<u32> {
     let base_name = source_path.file_name().ok_or_else(|| "Archive file name is missing.".to_owned())?
         .to_string_lossy().to_string();
     let parent = source_path.parent().ok_or_else(|| "Archive has no parent folder.".to_owned())?;
+    let manifest_path = parent.join(format!("{base_name}.nzipvol"));
+    if manifest_path.exists() {
+        return Err(format!("Volume manifest already exists: {}", manifest_path.display()));
+    }
+    for index in 1..=count {
+        let part_path = parent.join(format!("{base_name}.{index:03}"));
+        if part_path.exists() {
+            return Err(format!("Volume part already exists; refusing to overwrite: {}", part_path.display()));
+        }
+    }
+
     let mut source = File::open(source_path).map_err(io_error)?;
     let mut buffer = vec![0_u8; COPY_BUFFER];
-
     let mut created_parts: Vec<PathBuf> = Vec::new();
     let write_parts = (|| -> Result<()> {
         for index in 1..=count {
@@ -144,11 +154,7 @@ pub fn split_archive(path: &str, volume_size: u64) -> Result<u32> {
             output.sync_all().map_err(io_error)?;
             drop(output);
             if part_path.exists() {
-                let existing = fs::symlink_metadata(&part_path).map_err(io_error)?;
-                if existing.file_type().is_symlink() || !existing.is_file() {
-                    return Err(format!("Refusing to replace a volume link: {}", part_path.display()));
-                }
-                fs::remove_file(&part_path).map_err(io_error)?;
+                return Err(format!("Volume part appeared during split; refusing to overwrite: {}", part_path.display()));
             }
             fs::rename(&temporary, &part_path).map_err(io_error)?;
             created_parts.push(part_path);
@@ -163,7 +169,6 @@ pub fn split_archive(path: &str, volume_size: u64) -> Result<u32> {
         return Err(error);
     }
 
-    let manifest_path = parent.join(format!("{base_name}.nzipvol"));
     let mut manifest = Vec::with_capacity(8 + 8 + 8 + 4 + 2 + original_name.len() + 64);
     manifest.extend_from_slice(VOLUME_MAGIC);
     manifest.extend_from_slice(&original_size.to_le_bytes());
