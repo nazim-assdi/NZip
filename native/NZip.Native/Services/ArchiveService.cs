@@ -143,6 +143,29 @@ public sealed class ArchiveService
         progress?.Invoke(100, "Integrity test passed");
     }
 
+    public void CreateTarArchive(IReadOnlyList<string> sourceFiles, string outputPath,
+        int compression, string? baseDirectory = null)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryCreateTarArchive(sourceFiles, outputPath, compression, baseDirectory))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Native TAR creation is currently available on Windows only.");
+#endif
+    }
+
+    public void CreateZstdFile(string inputPath, string outputPath, int level = 3)
+    {
+#if WINDOWS
+        if (NativeArchiveEngine.TryCreateZstdFile(inputPath, outputPath, level))
+            return;
+        throw new InvalidOperationException("The NZip native archive engine is not available.");
+#else
+        throw new PlatformNotSupportedException("Native Zstandard creation is currently available on Windows only.");
+#endif
+    }
+
     public string ComputeSha256(string filePath)
     {
 #if WINDOWS
