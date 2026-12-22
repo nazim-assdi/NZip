@@ -414,7 +414,11 @@ public partial class MainPage : ContentPage
         var action = await DisplayActionSheet("Create archive", "Cancel", null,
             "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP",
             "Folder → Locked ZIP", "Files → 7Z", "Folder → 7Z",
-            "Files → Locked 7Z", "Folder → Locked 7Z");
+            "Files → Locked 7Z", "Folder → Locked 7Z",
+            "Files → TAR", "Folder → TAR",
+            "Files → TAR.GZ", "Folder → TAR.GZ",
+            "Files → TAR.ZST", "Folder → TAR.ZST",
+            "Files → ZSTD");
         switch (action)
         {
             case "Files → ZIP":
@@ -441,10 +445,31 @@ public partial class MainPage : ContentPage
             case "Folder → Locked 7Z":
                 await CreateFromFolderAsync(sevenZip: true, locked: true);
                 break;
+            case "Files → TAR":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".tar");
+                break;
+            case "Folder → TAR":
+                await CreateFromFolderAsync(sevenZip: false, locked: false, archiveFormat: ".tar");
+                break;
+            case "Files → TAR.GZ":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".tar.gz");
+                break;
+            case "Folder → TAR.GZ":
+                await CreateFromFolderAsync(sevenZip: false, locked: false, archiveFormat: ".tar.gz");
+                break;
+            case "Files → TAR.ZST":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".tar.zst");
+                break;
+            case "Folder → TAR.ZST":
+                await CreateFromFolderAsync(sevenZip: false, locked: false, archiveFormat: ".tar.zst");
+                break;
+            case "Files → ZSTD":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".zst");
+                break;
         }
     }
 
-    private async Task CreateFromFilesAsync(bool sevenZip, bool locked)
+    private async Task CreateFromFilesAsync(bool sevenZip, bool locked, string? archiveFormat = null)
     {
         try
         {
@@ -470,7 +495,7 @@ public partial class MainPage : ContentPage
                 }
 
                 var suggested = Path.GetFileNameWithoutExtension(picked[0].FileName);
-                await CompressPathsAsync(localPaths, temporaryRoot, sevenZip, locked, suggested);
+                await CompressPathsAsync(localPaths, temporaryRoot, sevenZip, locked, suggested, archiveFormat);
             }
             finally
             {
@@ -484,7 +509,7 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async Task CreateFromFolderAsync(bool sevenZip, bool locked)
+    private async Task CreateFromFolderAsync(bool sevenZip, bool locked, string? archiveFormat = null)
     {
         try
         {
@@ -496,7 +521,7 @@ public partial class MainPage : ContentPage
                 return;
             }
 
-            await CreateFromFolderPathAsync(folder.Folder.Path, sevenZip, locked);
+            await CreateFromFolderPathAsync(folder.Folder.Path, sevenZip, locked, archiveFormat);
         }
         catch (Exception ex)
         {
@@ -505,7 +530,7 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async Task CreateFromFolderPathAsync(string sourceFolder, bool sevenZip, bool locked)
+    private async Task CreateFromFolderPathAsync(string sourceFolder, bool sevenZip, bool locked, string? archiveFormat = null)
     {
         try
         {
@@ -519,7 +544,7 @@ public partial class MainPage : ContentPage
             }
 
             await CompressPathsAsync(files, sourceFolder, sevenZip, locked,
-                new DirectoryInfo(sourceFolder).Name);
+                new DirectoryInfo(sourceFolder).Name, archiveFormat);
         }
         catch (Exception ex)
         {
@@ -632,10 +657,22 @@ public partial class MainPage : ContentPage
     }
 
     private async Task CompressPathsAsync(IReadOnlyList<string> files, string? baseDirectory,
-        bool sevenZip, bool locked, string suggestedName)
+        bool sevenZip, bool locked, string suggestedName, string? archiveFormat = null)
     {
         if (files.Count == 0) return;
-        var extension = sevenZip ? ".7z" : ".zip";
+        var extension = archiveFormat ?? (sevenZip ? ".7z" : ".zip");
+        var isTar = extension is ".tar" or ".tar.gz" or ".tar.zst";
+        var isZstdFile = extension == ".zst";
+        if (locked && (isTar || isZstdFile))
+        {
+            await DisplayAlert("NZip", "Password protection is currently available for ZIP and 7Z archives only.", "Close");
+            return;
+        }
+        if (isZstdFile && files.Count != 1)
+        {
+            await DisplayAlert("NZip", "A standalone .zst file compresses one input file at a time.", "Close");
+            return;
+        }
         string? password = null;
         if (locked)
         {
@@ -666,7 +703,8 @@ public partial class MainPage : ContentPage
         }
 
         var defaultName = suggestedName + (locked ? "-locked" : string.Empty) + extension;
-        var name = await DisplayPromptAsync(sevenZip ? "Create 7Z" : "Create ZIP",
+        var formatTitle = extension.TrimStart('.').ToUpperInvariant();
+        var name = await DisplayPromptAsync($"Create {formatTitle}",
             "Enter the archive name.", "Create", "Cancel", placeholder: defaultName,
             initialValue: defaultName, maxLength: 120, keyboard: Keyboard.Text);
         if (string.IsNullOrWhiteSpace(name)) return;
@@ -686,8 +724,29 @@ public partial class MainPage : ContentPage
                 ? $"Creating AES-256 locked {extension.TrimStart('.').ToUpperInvariant()}…"
                 : $"Creating {extension.TrimStart('.').ToUpperInvariant()}…");
             var progress = CreateProgress();
-            await Task.Run(() => _archiveService.CreateArchive(files, outputPath, sevenZip,
-                (percent, label) => progress.Report((percent, label)), baseDirectory, password));
+            await Task.Run(() =>
+            {
+                if (isZstdFile)
+                {
+                    _archiveService.CreateZstdFile(files[0], outputPath, level: 3);
+                }
+                else if (isTar)
+                {
+                    var compression = extension switch
+                    {
+                        ".tar" => 0,
+                        ".tar.gz" => 1,
+                        _ => 2
+                    };
+                    _archiveService.CreateTarArchive(files, outputPath, compression, baseDirectory);
+                    progress.Report((100, "TAR archive created"));
+                }
+                else
+                {
+                    _archiveService.CreateArchive(files, outputPath, sevenZip,
+                        (percent, label) => progress.Report((percent, label)), baseDirectory, password);
+                }
+            });
             SetBusy(false, $"Created {name}");
             await DisplayAlert("Archive created", $"Saved to:{Environment.NewLine}{outputPath}", "Done");
         }
