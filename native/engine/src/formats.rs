@@ -8,6 +8,7 @@ use std::{
 
 use crc32fast::Hasher as Crc32;
 use bzip2::{read::BzDecoder, write::BzEncoder, Compression as BzCompression};
+use cabinet::Cabinet;
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use sevenz_rust2::{
@@ -625,6 +626,235 @@ pub fn create_zstd_file(input_path: &str, output_path: &str, level: i32) -> Resu
         let _ = fs::remove_file(&temporary);
     }
     result
+}
+
+pub fn extract_cab(path: &str, destination: &str) -> Result<()> {
+    let mut cabinet = Cabinet::open(Path::new(path)).map_err(io_error)?;
+    let members: Vec<(String, u64)> = cabinet.entries().iter()
+        .map(|entry| (entry.name.clone(), entry.size as u64))
+        .collect();
+    if members.len() > MAX_ENTRIES {
+        return Err("CAB archive exceeds the entry safety limit.".into());
+    }
+
+    let root = prepare_destination(Path::new(destination))?;
+    let mut total_size = 0_u64;
+    for (name, size) in members {
+        let relative = safe_relative_name(&name)?;
+        total_size = total_size.checked_add(size)
+            .ok_or_else(|| "CAB size metadata overflowed.".to_owned())?;
+        if total_size > MAX_TOTAL_SIZE {
+            return Err("CAB archive exceeds the extraction size limit.".into());
+        }
+        let mut member = cabinet.read_file(&name).map_err(io_error)?;
+        write_stream_atomically(&root, &relative, &mut member, Some(size))?;
+    }
+    Ok(())
+}
+
+#[derive(Clone)]
+struct IsoEntry {
+    name: String,
+    extent: u32,
+    size: u32,
+    is_directory: bool,
+}
+
+fn iso_decode_name(raw: &[u8], joliet: bool) -> Result<String> {
+    let decoded = if joliet {
+        if raw.len() % 2 != 0 {
+            return Err("ISO Joliet file name has an invalid UTF-16 length.".into());
+        }
+        let words: Vec<u16> = raw.chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        String::from_utf16(&words).map_err(io_error)?
+    } else {
+        raw.iter().map(|value| *value as char).collect()
+    };
+
+    let without_version = decoded.split(';').next().unwrap_or(&decoded);
+    let name = without_version.trim_end_matches('.');
+    if name.is_empty() {
+        return Err("ISO contains an empty file name.".into());
+    }
+    Ok(name.to_owned())
+}
+
+fn iso_read_u32_le(data: &[u8]) -> Result<u32> {
+    if data.len() < 4 {
+        return Err("ISO directory record is truncated.".into());
+    }
+    Ok(u32::from_le_bytes([data[0], data[1], data[2], data[3]]))
+}
+
+fn iso_parse_directory(
+    file: &mut File,
+    image_len: u64,
+    extent: u32,
+    size: u32,
+    parent: &str,
+    joliet: bool,
+    depth: usize,
+    output: &mut Vec<IsoEntry>,
+) -> Result<()> {
+    const SECTOR: usize = 2048;
+    if depth > 64 || output.len() > MAX_ENTRIES {
+        return Err("ISO directory nesting or entry count exceeds the safety limit.".into());
+    }
+    if size as usize > 64 * 1024 * 1024 {
+        return Err("ISO directory table is larger than the 64 MiB safety ceiling.".into());
+    }
+    let start = (extent as u64).checked_mul(SECTOR as u64)
+        .ok_or_else(|| "ISO extent address overflowed.".to_owned())?;
+    if start > image_len || (size as u64) > image_len.saturating_sub(start) {
+        return Err("ISO directory extent is outside the image.".into());
+    }
+
+    let mut directory = vec![0_u8; size as usize];
+    file.seek(SeekFrom::Start(start)).map_err(io_error)?;
+    file.read_exact(&mut directory).map_err(io_error)?;
+
+    let mut position = 0_usize;
+    while position < directory.len() {
+        let record_len = directory[position] as usize;
+        if record_len == 0 {
+            let next_sector = ((position / SECTOR) + 1) * SECTOR;
+            position = next_sector.min(directory.len());
+            continue;
+        }
+        if record_len < 34 || position + record_len > directory.len() {
+            return Err("ISO directory contains an invalid record length.".into());
+        }
+
+        let record = &directory[position..position + record_len];
+        let name_len = record[32] as usize;
+        if 33 + name_len > record.len() {
+            return Err("ISO directory record name is truncated.".into());
+        }
+        let raw_name = &record[33..33 + name_len];
+        let is_special = raw_name.len() == 1 && raw_name[0] <= 1;
+        let flags = record[25];
+        let is_directory = flags & 0x02 != 0;
+        let is_multi_extent = flags & 0x80 != 0;
+
+        if !is_special {
+            if is_multi_extent {
+                return Err("Multi-extent ISO files are not supported yet.".into());
+            }
+            let name = iso_decode_name(raw_name, joliet)?;
+            let relative = if parent.is_empty() {
+                name
+            } else {
+                format!("{parent}/{name}")
+            };
+            safe_relative_name(&relative)?;
+
+            let child_extent = iso_read_u32_le(&record[2..6])?;
+            let child_size = iso_read_u32_le(&record[10..14])?;
+            let child_start = (child_extent as u64).checked_mul(SECTOR as u64)
+                .ok_or_else(|| "ISO file extent address overflowed.".to_owned())?;
+            if child_start > image_len || (!is_directory && child_size as u64 > image_len.saturating_sub(child_start)) {
+                return Err(format!("ISO member extent is outside the image: {relative}"));
+            }
+
+            output.push(IsoEntry {
+                name: relative.clone(),
+                extent: child_extent,
+                size: child_size,
+                is_directory,
+            });
+            if output.len() > MAX_ENTRIES {
+                return Err("ISO archive exceeds the entry safety limit.".into());
+            }
+            if is_directory {
+                iso_parse_directory(
+                    file,
+                    image_len,
+                    child_extent,
+                    child_size,
+                    &relative,
+                    joliet,
+                    depth + 1,
+                    output,
+                )?;
+            }
+        }
+        position += record_len;
+    }
+    Ok(())
+}
+
+pub fn extract_iso(path: &str, destination: &str) -> Result<()> {
+    const SECTOR: u64 = 2048;
+    let image_path = Path::new(path);
+    let image_len = fs::metadata(image_path).map_err(io_error)?.len();
+    if image_len < 17 * SECTOR {
+        return Err("ISO image is too small to contain a volume descriptor.".into());
+    }
+
+    let mut file = File::open(image_path).map_err(io_error)?;
+    let mut primary: Option<(Vec<u8>, bool)> = None;
+    for sector in 16..=255_u64 {
+        let offset = sector * SECTOR;
+        if offset + SECTOR > image_len {
+            break;
+        }
+        let mut descriptor = vec![0_u8; SECTOR as usize];
+        file.seek(SeekFrom::Start(offset)).map_err(io_error)?;
+        file.read_exact(&mut descriptor).map_err(io_error)?;
+
+        if &descriptor[1..6] != b"CD001" || descriptor[6] != 1 {
+            return Err("ISO volume descriptor signature is invalid.".into());
+        }
+        if descriptor[0] == 255 {
+            break;
+        }
+        // Prefer a Joliet Supplementary Volume Descriptor where the escape
+        // sequence is recognised; otherwise use the Primary Volume Descriptor.
+        if descriptor[0] == 2 && descriptor[88..91].starts_with(b"%/") {
+            primary = Some((descriptor, true));
+            break;
+        }
+        if descriptor[0] == 1 && primary.is_none() {
+            primary = Some((descriptor, false));
+        }
+    }
+
+    let (descriptor, joliet) = primary.ok_or_else(|| "ISO has no supported primary/Joliet volume descriptor.".to_owned())?;
+    let root_record = &descriptor[156..];
+    if root_record.len() < 34 || root_record[0] < 34 {
+        return Err("ISO root directory record is invalid.".into());
+    }
+    let root_extent = iso_read_u32_le(&root_record[2..6])?;
+    let root_size = iso_read_u32_le(&root_record[10..14])?;
+
+    let mut entries = Vec::new();
+    iso_parse_directory(
+        &mut file, image_len, root_extent, root_size, "", joliet, 0, &mut entries,
+    )?;
+
+    let root = prepare_destination(Path::new(destination))?;
+    let mut total_size = 0_u64;
+    for entry in entries.iter().filter(|entry| entry.is_directory) {
+        let relative = safe_relative_name(&entry.name)?;
+        ensure_directory(&root, &relative)?;
+    }
+    for entry in entries.iter().filter(|entry| !entry.is_directory) {
+        total_size = total_size.checked_add(entry.size as u64)
+            .ok_or_else(|| "ISO total file size overflowed.".to_owned())?;
+        if total_size > MAX_TOTAL_SIZE {
+            return Err("ISO image exceeds the extraction size limit.".into());
+        }
+
+        let relative = safe_relative_name(&entry.name)?;
+        let start = (entry.extent as u64).checked_mul(SECTOR)
+            .ok_or_else(|| "ISO file extent address overflowed.".to_owned())?;
+        file.seek(SeekFrom::Start(start)).map_err(io_error)?;
+        let mut bounded = (&mut file).take(entry.size as u64);
+        write_stream_atomically(&root, &relative, &mut bounded, Some(entry.size as u64))?;
+    }
+    Ok(())
 }
 
 pub fn extract_tar(path: &str, destination: &str, compression: u32) -> Result<()> {
