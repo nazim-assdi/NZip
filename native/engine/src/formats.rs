@@ -473,6 +473,126 @@ fn commit_staged_tree(stage: &Path, destination: &Path) -> Result<()> {
     walk(stage, destination, stage)
 }
 
+fn append_tar_entries<W: Write>(
+    builder: &mut tar::Builder<W>,
+    sources: &[SourceItem],
+) -> Result<()> {
+    for item in sources {
+        let metadata = fs::symlink_metadata(&item.path).map_err(io_error)?;
+        if is_link_or_reparse(&metadata) {
+            return Err(format!("Refusing to archive a symbolic link: {}", item.path.display()));
+        }
+
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(if item.is_directory { 0o755 } else { 0o644 });
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        header.set_mtime(modified);
+
+        if item.is_directory {
+            header.set_entry_type(tar::EntryType::Directory);
+            header.set_size(0);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, format!("{}/", item.name), io::empty())
+                .map_err(io_error)?;
+        } else {
+            header.set_entry_type(tar::EntryType::Regular);
+            header.set_size(metadata.len());
+            header.set_cksum();
+            let mut source = File::open(&item.path).map_err(io_error)?;
+            builder
+                .append_data(&mut header, &item.name, &mut source)
+                .map_err(io_error)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn create_tar(
+    paths: &[String],
+    output: &str,
+    base_directory: Option<&str>,
+    compression: u32,
+) -> Result<()> {
+    let target = Path::new(output);
+    let parent = target.parent().ok_or_else(|| "Output archive has no parent folder.".to_owned())?;
+    fs::create_dir_all(parent).map_err(io_error)?;
+    let temporary = new_temp_path(parent, "tar")?;
+
+    let result = (|| -> Result<()> {
+        let sources = collect_sources(paths, base_directory, target)?;
+        let output_file = File::create(&temporary).map_err(io_error)?;
+
+        match compression {
+            0 => {
+                let mut builder = tar::Builder::new(output_file);
+                append_tar_entries(&mut builder, &sources)?;
+                let file = builder.into_inner().map_err(io_error)?;
+                file.sync_all().map_err(io_error)?;
+            }
+            1 => {
+                let encoder = flate2::write::GzEncoder::new(
+                    output_file,
+                    flate2::Compression::default(),
+                );
+                let mut builder = tar::Builder::new(encoder);
+                append_tar_entries(&mut builder, &sources)?;
+                let encoder = builder.into_inner().map_err(io_error)?;
+                let file = encoder.finish().map_err(io_error)?;
+                file.sync_all().map_err(io_error)?;
+            }
+            2 => {
+                let encoder = zstd::stream::write::Encoder::new(output_file, 3).map_err(io_error)?;
+                let mut builder = tar::Builder::new(encoder);
+                append_tar_entries(&mut builder, &sources)?;
+                let encoder = builder.into_inner().map_err(io_error)?;
+                let file = encoder.finish().map_err(io_error)?;
+                file.sync_all().map_err(io_error)?;
+            }
+            _ => return Err("Unknown TAR compression mode.".into()),
+        }
+
+        commit_archive_file(&temporary, target)
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+pub fn create_zstd_file(input_path: &str, output_path: &str, level: i32) -> Result<()> {
+    if !(-7..=22).contains(&level) {
+        return Err("Zstandard compression level must be between -7 and 22.".into());
+    }
+
+    let input_path = Path::new(input_path);
+    let target = Path::new(output_path);
+    let parent = target.parent().ok_or_else(|| "Output file has no parent folder.".to_owned())?;
+    fs::create_dir_all(parent).map_err(io_error)?;
+    let temporary = new_temp_path(parent, "zst")?;
+
+    let result = (|| -> Result<()> {
+        let mut input = File::open(input_path).map_err(io_error)?;
+        let output = File::create(&temporary).map_err(io_error)?;
+        let mut encoder = zstd::stream::write::Encoder::new(output, level).map_err(io_error)?;
+        io::copy(&mut input, &mut encoder).map_err(io_error)?;
+        let output = encoder.finish().map_err(io_error)?;
+        output.sync_all().map_err(io_error)?;
+        commit_archive_file(&temporary, target)
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
 pub fn extract_tar(path: &str, destination: &str, compression: u32) -> Result<()> {
     let file = File::open(path).map_err(io_error)?;
     match compression {
@@ -718,6 +838,58 @@ mod tests {
         extract_7z(archive.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
 
         assert_eq!(fs::read(destination.join("nested/data.txt")).unwrap(), b"native 7z round trip");
+    }
+
+    #[test]
+    fn tar_gzip_native_create_and_extract_round_trip() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("payload.txt");
+        let archive = temp.path().join("payload.tar.gz");
+        let output = temp.path().join("tar-gz-out");
+        fs::write(&input, b"tar gzip create round trip").unwrap();
+
+        create_tar(
+            &[input.to_string_lossy().into_owned()],
+            archive.to_str().unwrap(),
+            None,
+            1,
+        ).unwrap();
+        extract_tar(archive.to_str().unwrap(), output.to_str().unwrap(), 1).unwrap();
+
+        assert_eq!(fs::read(output.join("payload.txt")).unwrap(), b"tar gzip create round trip");
+    }
+
+    #[test]
+    fn tar_zstd_native_create_and_extract_round_trip() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("payload.txt");
+        let archive = temp.path().join("payload.tar.zst");
+        let output = temp.path().join("tar-zstd-out");
+        fs::write(&input, b"tar zstd create round trip").unwrap();
+
+        create_tar(
+            &[input.to_string_lossy().into_owned()],
+            archive.to_str().unwrap(),
+            None,
+            2,
+        ).unwrap();
+        extract_tar(archive.to_str().unwrap(), output.to_str().unwrap(), 2).unwrap();
+
+        assert_eq!(fs::read(output.join("payload.txt")).unwrap(), b"tar zstd create round trip");
+    }
+
+    #[test]
+    fn zstd_native_create_and_extract_round_trip() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("payload.txt");
+        let compressed = temp.path().join("payload.txt.zst");
+        let output = temp.path().join("zstd-out");
+        fs::write(&input, b"zstd native write round trip").unwrap();
+
+        create_zstd_file(input.to_str().unwrap(), compressed.to_str().unwrap(), 3).unwrap();
+        extract_zstd_file(compressed.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+
+        assert_eq!(fs::read(output.join("payload.txt")).unwrap(), b"zstd native write round trip");
     }
 
     #[test]
