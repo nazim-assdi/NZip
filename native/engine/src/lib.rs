@@ -11,6 +11,7 @@ use std::{
 use zip::ZipArchive;
 
 mod formats;
+mod advanced;
 
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_TOTAL_UNCOMPRESSED: u64 = 4 * 1024 * 1024 * 1024 * 1024;
@@ -642,5 +643,135 @@ pub unsafe extern "C" fn nzip_verify_sha256(
         let file_path = ffi_string(file_path, "File path")?;
         let expected = ffi_string(expected_hex, "Expected SHA-256")?;
         formats::verify_sha256(&file_path, &expected)
+    })
+}
+
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_bzip2_file(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Compressed file path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_bzip2_file(&archive_path, &destination)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_xz_file(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "Compressed file path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_xz_file(&archive_path, &destination)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_cab(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "CAB file path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_cab(&archive_path, &destination)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_extract_iso(
+    archive_path: *const c_char,
+    destination: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive_path = ffi_string(archive_path, "ISO file path")?;
+        let destination = ffi_string(destination, "Destination path")?;
+        formats::extract_iso(&archive_path, &destination)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_bzip2_file(
+    input_path: *const c_char,
+    output_path: *const c_char,
+    level: u32,
+) -> i32 {
+    ffi_operation(|| {
+        let input = ffi_string(input_path, "Input file path")?;
+        let output = ffi_string(output_path, "Output file path")?;
+        formats::create_bzip2_file(&input, &output, level)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_xz_file(
+    input_path: *const c_char,
+    output_path: *const c_char,
+    level: u32,
+) -> i32 {
+    ffi_operation(|| {
+        let input = ffi_string(input_path, "Input file path")?;
+        let output = ffi_string(output_path, "Output file path")?;
+        formats::create_xz_file(&input, &output, level)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_create_recovery_file(
+    archive_path: *const c_char,
+    recovery_path: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive = ffi_string(archive_path, "Archive path")?;
+        let recovery = ffi_string(recovery_path, "Recovery path")?;
+        advanced::create_recovery_file(&archive, &recovery)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_repair_archive(
+    archive_path: *const c_char,
+    recovery_path: *const c_char,
+    output_path: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let archive = ffi_string(archive_path, "Damaged archive path")?;
+        let recovery = ffi_string(recovery_path, "Recovery path")?;
+        let output = ffi_string(output_path, "Repair output path")?;
+        advanced::repair_archive(&archive, &recovery, &output)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_split_archive(
+    archive_path: *const c_char,
+    volume_size: u64,
+    output_count: *mut u32,
+) -> i32 {
+    ffi_operation(|| {
+        if output_count.is_null() {
+            return Err("Volume count output pointer was null.".into());
+        }
+        let archive = ffi_string(archive_path, "Archive path")?;
+        let count = advanced::split_archive(&archive, volume_size)?;
+        *output_count = count;
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn nzip_join_archive_volumes(
+    first_volume_path: *const c_char,
+    output_path: *const c_char,
+) -> i32 {
+    ffi_operation(|| {
+        let first = ffi_string(first_volume_path, "First volume path")?;
+        let output = ffi_string(output_path, "Joined archive output path")?;
+        advanced::join_archive_volumes(&first, &output)
     })
 }
