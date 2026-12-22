@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.25)
+project(NZipPreviewHandler LANGUAGES CXX)
+
+if(NOT WIN32 OR NOT MSVC)
+  message(FATAL_ERROR "NZip Preview Handler must be built with MSVC on Windows.")
+endif()
+
+add_library(NZipPreview SHARED NZipPreviewHandler.cpp)
+target_compile_features(NZipPreview PRIVATE cxx_std_17)
+target_compile_definitions(NZipPreview PRIVATE
+  WIN32_LEAN_AND_MEAN
+  NOMINMAX
+  UNICODE
+  _UNICODE
+  _WIN32_WINNT=0x0A00
+)
+target_link_libraries(NZipPreview PRIVATE ole32 shell32 shlwapi uuid)
+set_target_properties(NZipPreview PROPERTIES
+  OUTPUT_NAME "NZipPreview"
+  PREFIX ""
+  RUNTIME_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/\${CMAKE_CFG_INTDIR}"
+  LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/\${CMAKE_CFG_INTDIR}"
+)
