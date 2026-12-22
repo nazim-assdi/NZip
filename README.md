@@ -26,14 +26,21 @@ RAR is a closed/proprietary archive format. NZip can open and extract RAR/RAR5 f
 
 Project: `native/NZip.Native/NZip.Native.csproj`
 
-Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. The archive engine is SharpCompress. 7Z AES-256 creation uses the 0.51.0-beta.454 writer API because the previous 0.50.x writer did not expose encrypted 7Z creation.
+Runtime: .NET MAUI 11, WinUI 3 for Windows, Android native UI. The compatibility archive engine is SharpCompress. Windows now includes the first Rust native engine adapter (native/engine): unencrypted ZIP extraction uses a bounded-memory streaming path, validates entry names before writing, blocks symbolic-link/reparse-point paths, and commits each output file through a same-directory temporary file and rename. Encrypted ZIPs and selective ZIP extraction continue through SharpCompress for compatibility. 7Z AES-256 creation uses the 0.51.0-beta.454 writer API because the previous 0.50.x writer did not expose encrypted 7Z creation.
+
+### Native engine status (Phase 1)
+
+- **Integrated:** Windows unencrypted ZIP extract-all adapter; UTF-8 C ABI; per-entry staging; 1 MiB copy buffer; preflight validation; Windows reserved-name, absolute-path, traversal, symlink and reparse-point guards.
+- **Compatibility fallback:** Encrypted ZIP, selective extraction, Android, and all non-ZIP formats continue to use the existing SharpCompress service.
+- **Safety boundary:** The Rust ZIP adapter refuses encrypted entries rather than using an unaudited native ZIP password implementation. The existing password-capable compatibility path remains active.
+- **Not yet implemented:** Rust 7z/RAR/TAR adapters, ZSTD and ISO/CAB/WIM adapters, native ZIP creation/encryption, parallel compression, multi-volume archives and recovery records. These are subsequent Phase 1 tasks, not current features.
 
 ## Build
 
 GitHub Actions workflow: `.github/workflows/native-build.yml`
 
-- Windows x64: self-contained native app packaged as `NZip-Setup-x64.exe`.
-- Android: debug-signed installable APK, including ARM32, ARM64 and x64 ABIs.
+- Windows x64: self-contained native app packaged as `NZip-Setup-x64.exe`; CI runs Rust unit tests, builds the Windows native engine DLL, and verifies it is packaged beside the app.
+- Android: debug-signed installable APK, including ARM32, ARM64 and x64 ABIs. The Android app remains on the existing SharpCompress path while the Windows native engine is phased in.
 
 The Windows installer registers NZip as an available archive handler. Windows still requires the user to select NZip as the default app in Default Apps settings; the installer does not override another app's preference.
 
@@ -43,3 +50,10 @@ The Windows installer registers NZip as an available archive handler. Windows st
 - Password-protected 7Z archives use AES-256 and hide the file listing/header.
 - Passwords are held in memory only for the active operation; they are not stored or transmitted.
 - NZip is an independent implementation and does not include WinRAR source code, proprietary artwork, or trademarks.
+
+
+## Development
+
+- Rust engine tests: `cargo test --manifest-path native/engine/Cargo.toml`
+- Windows engine build: `cargo build --manifest-path native/engine/Cargo.toml --release --target x86_64-pc-windows-msvc`
+- The Windows workflow packages `nzip_engine.dll` into the application publish folder. If a developer runs the MAUI project without that DLL, the app falls back to SharpCompress.
