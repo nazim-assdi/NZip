@@ -23,6 +23,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Test and build Rust native engine
+        shell: pwsh
+        run: |
+          cargo test --manifest-path native/engine/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --manifest-path native/engine/Cargo.toml --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install MAUI workload
         run: dotnet workload install maui-windows
       - name: Restore Windows runtime
@@ -34,6 +44,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $publish | Out-Null
           dotnet publish native/NZip.Native/NZip.Native.csproj -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true --no-restore -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=false -o $publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nativeEngine = Join-Path $env:GITHUB_WORKSPACE "native/engine/target/x86_64-pc-windows-msvc/release/nzip_engine.dll"
+          if (!(Test-Path $nativeEngine)) { throw "The Rust native engine DLL was not built." }
+          Copy-Item $nativeEngine (Join-Path $publish "nzip_engine.dll") -Force
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Build EXE installer
@@ -51,6 +64,9 @@ jobs:
           $installer = "artifacts/windows/NZip-Setup-x64.exe"
           if (!(Test-Path $installer) -or (Get-Item $installer).Length -lt 1000000) {
             throw "The Windows installer is missing or unexpectedly small."
+          }
+          if (!(Test-Path "artifacts/windows/publish/nzip_engine.dll")) {
+            throw "The packaged Rust native engine DLL is missing."
           }
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
