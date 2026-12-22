@@ -46,6 +46,19 @@ jobs:
           if (!(Test-Path "artifacts/preview-build/Release/NZipPreview.dll")) {
             throw "The native Explorer preview handler DLL was not built."
           }
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build native Explorer preview handler
+        shell: pwsh
+        run: |
+          cmake -S native/preview -B artifacts/preview-build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build artifacts/preview-build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "artifacts/preview-build/Release/NZipPreview.dll")) {
+            throw "The native Explorer preview handler DLL was not built."
+          }
       - name: Install MAUI workload
         run: dotnet workload install maui-windows
       - name: Restore Windows runtime
@@ -60,6 +73,10 @@ jobs:
           $nativeEngine = Join-Path $env:GITHUB_WORKSPACE "native/engine/target/x86_64-pc-windows-msvc/release/nzip_engine.dll"
           if (!(Test-Path $nativeEngine)) { throw "The Rust native engine DLL was not built." }
           Copy-Item $nativeEngine (Join-Path $publish "nzip_engine.dll") -Force
+          $previewFolder = Join-Path $publish "Preview"
+          New-Item -ItemType Directory -Force -Path $previewFolder | Out-Null
+          Copy-Item $nativeEngine (Join-Path $previewFolder "nzip_engine.dll") -Force
+          Copy-Item "artifacts/preview-build/Release/NZipPreview.dll" (Join-Path $previewFolder "NZipPreview.dll") -Force
           $previewFolder = Join-Path $publish "Preview"
           New-Item -ItemType Directory -Force -Path $previewFolder | Out-Null
           Copy-Item $nativeEngine (Join-Path $previewFolder "nzip_engine.dll") -Force
@@ -84,6 +101,12 @@ jobs:
           }
           if (!(Test-Path "artifacts/windows/publish/nzip_engine.dll")) {
             throw "The packaged Rust native engine DLL is missing."
+          }
+          if (!(Test-Path "artifacts/windows/publish/Preview/NZipPreview.dll")) {
+            throw "The Explorer preview handler DLL was not packaged."
+          }
+          if (!(Test-Path "artifacts/windows/publish/Preview/nzip_engine.dll")) {
+            throw "The preview handler native engine dependency is missing."
           }
           if (!(Test-Path "artifacts/windows/publish/Preview/NZipPreview.dll")) {
             throw "The Explorer preview handler DLL was not packaged."
