@@ -1,5 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
 #include <windows.h>
 #include <shobjidl.h>
 #include <propsys.h>
@@ -165,7 +163,7 @@ class PreviewHandler final :
     public IInitializeWithFile {
 public:
     PreviewHandler() { ++g_object_count; }
-    ~PreviewHandler() override {
+    ~PreviewHandler() {
         Unload();
         --g_object_count;
     }
@@ -358,7 +356,7 @@ private:
 class PreviewClassFactory final : public IClassFactory {
 public:
     PreviewClassFactory() { ++g_object_count; }
-    ~PreviewClassFactory() override { --g_object_count; }
+    ~PreviewClassFactory() { --g_object_count; }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) return E_POINTER;
@@ -412,8 +410,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(
-    REFCLSID clsid, REFIID riid, void** object) {
+STDAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void** object) {
     if (!IsEqualCLSID(clsid, CLSID_NZipPreview)) return CLASS_E_CLASSNOTAVAILABLE;
     auto* factory = new (std::nothrow) PreviewClassFactory();
     if (factory == nullptr) return E_OUTOFMEMORY;
@@ -422,6 +419,6 @@ extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(
     return hr;
 }
 
-extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() {
+STDAPI DllCanUnloadNow() {
     return g_object_count.load() == 0 && g_server_locks.load() == 0 ? S_OK : S_FALSE;
 }
