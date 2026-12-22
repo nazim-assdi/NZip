@@ -233,6 +233,9 @@ pub fn join_archive_volumes(first_part: &str, output_path: &str) -> Result<()> {
     let parent = first.parent().ok_or_else(|| "Volume has no parent folder.".to_owned())?;
     let output_parent = output.parent().ok_or_else(|| "Joined archive has no parent folder.".to_owned())?;
     fs::create_dir_all(output_parent).map_err(io_error)?;
+    if output.exists() {
+        return Err(format!("Joined archive output already exists; refusing to overwrite: {}", output.display()));
+    }
     let temporary = temp_path(output_parent, "join");
     let result = (|| -> Result<()> {
         let mut combined = OpenOptions::new().write(true).create_new(true).open(&temporary).map_err(io_error)?;
@@ -304,6 +307,9 @@ pub fn create_recovery_file(archive_path: &str, recovery_path: &str) -> Result<(
     let target = Path::new(recovery_path);
     let parent = target.parent().ok_or_else(|| "Recovery file has no parent folder.".to_owned())?;
     fs::create_dir_all(parent).map_err(io_error)?;
+    if target.exists() {
+        return Err(format!("Recovery file already exists; refusing to overwrite: {}", target.display()));
+    }
     let temporary = temp_path(parent, "recovery");
     let result = (|| -> Result<()> {
         let mut source = File::open(source_path).map_err(io_error)?;
@@ -362,8 +368,8 @@ pub fn repair_archive(source_path: &str, recovery_path: &str, output_path: &str)
     let source = Path::new(source_path);
     let recovery = Path::new(recovery_path);
     let output = Path::new(output_path);
-    if source == output || recovery == output {
-        return Err("Repair output must be a new file path.".into());
+    if source == output || recovery == output || output.exists() {
+        return Err("Repair output must be a new file path that does not already exist.".into());
     }
 
     let mut record = File::open(recovery).map_err(io_error)?;
