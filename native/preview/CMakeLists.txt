@@ -5,7 +5,7 @@ if(NOT WIN32 OR NOT MSVC)
   message(FATAL_ERROR "NZip Preview Handler must be built with MSVC on Windows.")
 endif()
 
-add_library(NZipPreview SHARED NZipPreviewHandler.cpp)
+add_library(NZipPreview SHARED NZipPreviewHandler.cpp NZipPreview.def)
 target_compile_features(NZipPreview PRIVATE cxx_std_17)
 target_compile_definitions(NZipPreview PRIVATE
   WIN32_LEAN_AND_MEAN
