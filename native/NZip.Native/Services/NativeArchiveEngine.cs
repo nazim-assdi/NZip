@@ -41,6 +41,26 @@ internal static class NativeArchiveEngine
         [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string destination);
 
+    [DllImport("nzip_engine", EntryPoint = "nzip_extract_bzip2_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ExtractBzip2File(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destination);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_extract_xz_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ExtractXzFile(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destination);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_extract_cab", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ExtractCab(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destination);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_extract_iso", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ExtractIso(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destination);
+
     [DllImport("nzip_engine", EntryPoint = "nzip_create_zip", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CreateZip(
         [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPUTF8Str, SizeParamIndex = 1)] string[] sourcePaths,
@@ -69,6 +89,40 @@ internal static class NativeArchiveEngine
         [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath,
         int level);
 
+    [DllImport("nzip_engine", EntryPoint = "nzip_create_bzip2_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateBzip2File(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string inputPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath,
+        uint level);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_create_xz_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateXzFile(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string inputPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath,
+        uint level);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_create_recovery_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateRecoveryFile(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string recoveryPath);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_repair_archive", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int RepairArchive(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string recoveryPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_split_archive", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int SplitArchive(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        ulong volumeSize,
+        out uint outputCount);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_join_archive_volumes", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int JoinArchiveVolumes(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string firstVolumePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath);
+
     [DllImport("nzip_engine", EntryPoint = "nzip_verify_zip", CallingConvention = CallingConvention.Cdecl)]
     private static extern int VerifyZip([MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath);
 
@@ -95,10 +149,16 @@ internal static class NativeArchiveEngine
         if (file.EndsWith(".tar.gz", StringComparison.Ordinal) ||
             file.EndsWith(".tgz", StringComparison.Ordinal))
             return Invoke(() => ExtractTar(archivePath, destination, 1), "TAR.GZ extraction");
-
         if (file.EndsWith(".tar.zst", StringComparison.Ordinal) ||
             file.EndsWith(".tzst", StringComparison.Ordinal))
             return Invoke(() => ExtractTar(archivePath, destination, 2), "TAR.ZST extraction");
+        if (file.EndsWith(".tar.bz2", StringComparison.Ordinal) ||
+            file.EndsWith(".tbz2", StringComparison.Ordinal) ||
+            file.EndsWith(".tbz", StringComparison.Ordinal))
+            return Invoke(() => ExtractTar(archivePath, destination, 3), "TAR.BZ2 extraction");
+        if (file.EndsWith(".tar.xz", StringComparison.Ordinal) ||
+            file.EndsWith(".txz", StringComparison.Ordinal))
+            return Invoke(() => ExtractTar(archivePath, destination, 4), "TAR.XZ extraction");
 
         var extension = Path.GetExtension(file);
         return extension switch
@@ -107,7 +167,11 @@ internal static class NativeArchiveEngine
             ".7z" => Invoke(() => Extract7z(archivePath, destination), "7Z extraction"),
             ".tar" => Invoke(() => ExtractTar(archivePath, destination, 0), "TAR extraction"),
             ".gz" => Invoke(() => ExtractGzipFile(archivePath, destination), "GZIP extraction"),
+            ".bz2" => Invoke(() => ExtractBzip2File(archivePath, destination), "BZIP2 extraction"),
+            ".xz" => Invoke(() => ExtractXzFile(archivePath, destination), "XZ extraction"),
             ".zst" => Invoke(() => ExtractZstdFile(archivePath, destination), "Zstandard extraction"),
+            ".cab" => Invoke(() => ExtractCab(archivePath, destination), "CAB extraction"),
+            ".iso" => Invoke(() => ExtractIso(archivePath, destination), "ISO extraction"),
             _ => false
         };
     }
@@ -134,7 +198,7 @@ internal static class NativeArchiveEngine
         string? baseDirectory)
     {
         if (sourcePaths.Count == 0) return false;
-        if (compression is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(compression));
+        if (compression is < 0 or > 4) throw new ArgumentOutOfRangeException(nameof(compression));
         return Invoke(
             () => CreateTar(sourcePaths.ToArray(), (nuint)sourcePaths.Count, outputPath, baseDirectory, (uint)compression),
             compression switch { 0 => "TAR creation", 1 => "TAR.GZ creation", _ => "TAR.ZST creation" },
@@ -145,6 +209,44 @@ internal static class NativeArchiveEngine
     {
         return Invoke(() => CreateZstdFile(inputPath, outputPath, level),
             "Zstandard file compression", compatibilityFallback: false);
+    }
+
+    public static bool TryCreateBzip2File(string inputPath, string outputPath, uint level = 6)
+    {
+        return Invoke(() => CreateBzip2File(inputPath, outputPath, level),
+            "BZIP2 file compression", compatibilityFallback: false);
+    }
+
+    public static bool TryCreateXzFile(string inputPath, string outputPath, uint level = 6)
+    {
+        return Invoke(() => CreateXzFile(inputPath, outputPath, level),
+            "XZ file compression", compatibilityFallback: false);
+    }
+
+    public static bool TryCreateRecoveryFile(string archivePath, string recoveryPath)
+    {
+        return Invoke(() => CreateRecoveryFile(archivePath, recoveryPath),
+            "Recovery file creation", compatibilityFallback: false);
+    }
+
+    public static bool TryRepairArchive(string archivePath, string recoveryPath, string outputPath)
+    {
+        return Invoke(() => RepairArchive(archivePath, recoveryPath, outputPath),
+            "Archive repair", compatibilityFallback: false);
+    }
+
+    public static uint SplitArchive(string archivePath, ulong volumeSize)
+    {
+        uint count = 0;
+        var result = Call(() => SplitArchive(archivePath, volumeSize, out count));
+        EnsureSuccess(result ?? Error, "Archive splitting", compatibilityFallback: false);
+        return count;
+    }
+
+    public static bool TryJoinArchiveVolumes(string firstVolumePath, string outputPath)
+    {
+        return Invoke(() => JoinArchiveVolumes(firstVolumePath, outputPath),
+            "Archive volume joining", compatibilityFallback: false);
     }
 
     public static bool TryVerifyArchive(string archivePath)
