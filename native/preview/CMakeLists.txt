@@ -21,3 +21,8 @@ set_target_properties(NZipPreview PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/\${CMAKE_CFG_INTDIR}"
   LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/\${CMAKE_CFG_INTDIR}"
 )
+
+# Ship the COM DLL without requiring a separate MSVC runtime installation.
+set_property(TARGET NZipPreview PROPERTY
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
