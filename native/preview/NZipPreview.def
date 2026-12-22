@@ -1,0 +1,4 @@
+LIBRARY NZipPreview
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
