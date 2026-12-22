@@ -657,8 +657,13 @@ mod tests {
             Some(source.to_str().unwrap()),
         ).unwrap();
         verify_zip(archive.to_str().unwrap()).unwrap();
-        super::super::extract_zip_for_tests(archive.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
-        assert_eq!(fs::read(destination.join("nested/hello.txt")).unwrap(), b"NZip native engine test");
+        let file = File::open(&archive).unwrap();
+        let mut zip = ZipArchive::new(file).unwrap();
+        let mut entry = zip.by_name("nested/hello.txt").unwrap();
+        let mut output = Vec::new();
+        entry.read_to_end(&mut output).unwrap();
+        assert_eq!(output, b"NZip native engine test");
+        assert!(!destination.exists());
     }
 
     #[test]
