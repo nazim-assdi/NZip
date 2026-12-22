@@ -213,9 +213,10 @@ fn create_temp_file(parent: &Path) -> EngineResult<(PathBuf, File)> {
     Err(message("Could not allocate a temporary extraction file."))
 }
 
-fn copy_entry<R: Read, W: Write>(input: &mut R, output: &mut W, expected_size: u64) -> EngineResult<()> {
+fn copy_entry<R: Read, W: Write>(input: &mut R, output: &mut W, expected_size: u64) -> EngineResult<u32> {
     let mut buffer = vec![0_u8; COPY_BUFFER_BYTES];
     let mut written = 0_u64;
+    let mut crc = crc32fast::Hasher::new();
 
     loop {
         let count = input.read(&mut buffer)?;
@@ -228,6 +229,7 @@ fn copy_entry<R: Read, W: Write>(input: &mut R, output: &mut W, expected_size: u
         if written > expected_size {
             return Err(message("Entry expanded beyond its declared size."));
         }
+        crc.update(&buffer[..count]);
         output.write_all(&buffer[..count])?;
     }
 
@@ -235,7 +237,7 @@ fn copy_entry<R: Read, W: Write>(input: &mut R, output: &mut W, expected_size: u
         return Err(message("Entry data length does not match its archive metadata."));
     }
 
-    Ok(())
+    Ok(crc.finalize())
 }
 
 fn extract_zip(archive_path: &Path, destination: &Path) -> EngineResult<()> {
@@ -283,11 +285,18 @@ fn extract_zip(archive_path: &Path, destination: &Path) -> EngineResult<()> {
 
         let write_result = (|| -> EngineResult<()> {
             let expected_size = entry.size();
-            copy_entry(&mut entry, &mut output, expected_size)?;
+            let expected_crc = entry.crc32();
+            let actual_crc = copy_entry(&mut entry, &mut output, expected_size)?;
+            if actual_crc != expected_crc {
+                return Err(message("ZIP entry CRC32 verification failed."));
+            }
             output.flush()?;
             output.sync_all()?;
             drop(output);
             ensure_safe_file_target(&target)?;
+            if target.exists() {
+                fs::remove_file(&target)?;
+            }
             // Temporary and final files share a directory, so the rename is
             // a same-volume atomic commit on supported filesystems.
             fs::rename(&temporary_path, &target)?;
