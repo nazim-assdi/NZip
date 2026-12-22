@@ -1,7 +1,7 @@
 use std::{
     collections::HashSet,
     fs::{self, File, Metadata, OpenOptions},
-    io::{self, Read, Seek, Write},
+    io::{self, Read, Write},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -589,7 +589,8 @@ pub fn verify_zip(path: &str) -> Result<()> {
             crc.update(&buffer[..read]);
         }
         if copied != expected_size || crc.finalize() != expected_crc {
-            return Err(format!("ZIP CRC/size verification failed: {}", entry.name()));
+            let entry_name = entry.name().map_err(io_error)?.into_owned();
+            return Err(format!("ZIP CRC/size verification failed: {entry_name}"));
         }
     }
     Ok(())
