@@ -141,9 +141,228 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private async Task ExtractStandaloneArchiveAsync(string archivePath, string displayName)
+    {
+#if WINDOWS
+        try
+        {
+            var destination = await FolderPicker.Default.PickAsync();
+            if (!destination.IsSuccessful) return;
+            SetBusy(true, $"Extracting {displayName}…");
+            var progress = CreateProgress();
+            await Task.Run(() => _archiveService.Extract(archivePath, destination.Folder.Path, null,
+                null, (percent, label) => progress.Report((percent, label))));
+            SetBusy(false, $"{displayName} extracted.");
+            await DisplayAlert("Extraction complete", $"Saved to:{Environment.NewLine}{destination.Folder.Path}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Native extraction failed.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+#else
+        await DisplayAlert("NZip", "ISO and CAB extraction is currently available in the Windows version.", "Close");
+#endif
+    }
+
+    private async Task ExtractWimImageAsync(string imagePath)
+    {
+#if WINDOWS
+        try
+        {
+            var indexText = await DisplayPromptAsync("Apply WIM image",
+                "Enter the image index to apply. Use DISM /Get-WimInfo to view available indexes.",
+                "Continue", "Cancel", initialValue: "1", keyboard: Keyboard.Numeric);
+            if (!int.TryParse(indexText, out var imageIndex) || imageIndex < 1) return;
+
+            var destination = await FolderPicker.Default.PickAsync();
+            if (!destination.IsSuccessful) return;
+
+            if (!await DisplayAlert("Windows image deployment",
+                "Windows DISM will request administrator permission and apply this WIM image into the selected folder. Existing files may be replaced.",
+                "Continue", "Cancel")) return;
+
+            SetBusy(true, "Applying WIM image with DISM…");
+            var info = new ProcessStartInfo
+            {
+                FileName = "dism.exe",
+                Arguments = $"/Apply-Image /ImageFile:\"{imagePath}\" /Index:{imageIndex} /ApplyDir:\"{destination.Folder.Path}\" /CheckIntegrity",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Normal
+            };
+            using var process = Process.Start(info)
+                ?? throw new InvalidOperationException("Windows DISM could not be started.");
+            await Task.Run(process.WaitForExit);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"DISM failed with exit code {process.ExitCode}.");
+
+            SetBusy(false, "WIM image applied.");
+            await DisplayAlert("WIM extraction complete",
+                $"Image {imageIndex} was applied to:{Environment.NewLine}{destination.Folder.Path}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "WIM image deployment failed.");
+            await DisplayAlert("WIM", ex.Message, "Close");
+        }
+#else
+        await DisplayAlert("WIM", "WIM image deployment is available only on Windows.", "Close");
+#endif
+    }
+
+    private async void OnAdvancedClicked(object sender, EventArgs e)
+    {
+#if WINDOWS
+        if (_busy) return;
+        if (string.IsNullOrWhiteSpace(_archivePath) || !File.Exists(_archivePath))
+        {
+            await DisplayAlert("NZip", "Open an archive first.", "Close");
+            return;
+        }
+
+        var action = await DisplayActionSheet("Advanced archive tools", "Cancel", null,
+            "Split archive into volumes",
+            "Create recovery file",
+            "Repair using recovery file",
+            "Join volume set");
+        switch (action)
+        {
+            case "Create recovery file":
+                await CreateRecoveryFileAsync();
+                break;
+            case "Split archive into volumes":
+                await SplitCurrentArchiveAsync();
+                break;
+            case "Repair using recovery file":
+                await RepairCurrentArchiveAsync();
+                break;
+            case "Join volume set":
+                await JoinVolumeSetAsync();
+                break;
+        }
+#else
+        await DisplayAlert("NZip", "Advanced native archive tools are available in the Windows version.", "Close");
+#endif
+    }
+
+    private async Task CreateRecoveryFileAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        var recoveryPath = _archivePath + ".nziprec";
+        try
+        {
+            SetBusy(true, "Building Reed-Solomon recovery record…");
+            await Task.Run(() => _archiveService.CreateRecoveryFile(_archivePath, recoveryPath));
+            SetBusy(false, "Recovery record created.");
+            await DisplayAlert("NZip recovery", $"Recovery file saved to:{Environment.NewLine}{recoveryPath}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Recovery record failed.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+
+    private async Task SplitCurrentArchiveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        var sizeChoice = await DisplayActionSheet("Volume size", "Cancel", null, "100 MB", "700 MB", "4 GB");
+        ulong bytes = sizeChoice switch
+        {
+            "100 MB" => 100UL * 1024 * 1024,
+            "700 MB" => 700UL * 1024 * 1024,
+            "4 GB" => 4UL * 1024 * 1024 * 1024,
+            _ => 0
+        };
+        if (bytes == 0) return;
+
+        try
+        {
+            SetBusy(true, "Splitting archive into volumes…");
+            var count = await Task.Run(() => _archiveService.SplitArchive(_archivePath, bytes));
+            SetBusy(false, $"Created {count} volume parts.");
+            await DisplayAlert("NZip volumes",
+                $"{count} parts and a .nzipvol manifest were saved beside the archive. The original archive was kept.",
+                "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Archive splitting failed.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+
+    private async Task RepairCurrentArchiveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_archivePath)) return;
+        try
+        {
+            var recovery = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select the matching .nziprec recovery file"
+            });
+            if (recovery is null) return;
+            var recoveryPath = await CopyPickedFileToCacheAsync(recovery);
+            var parent = Path.GetDirectoryName(_archivePath)!;
+            var output = Path.Combine(parent, Path.GetFileName(_archivePath) + ".repaired");
+            if (!await DisplayAlert("Repair archive",
+                $"Repair into a new file? The damaged original will remain unchanged.{Environment.NewLine}{output}",
+                "Repair", "Cancel")) return;
+
+            SetBusy(true, "Reconstructing damaged archive blocks…");
+            await Task.Run(() => _archiveService.RepairArchive(_archivePath, recoveryPath, output));
+            SetBusy(false, "Archive repaired.");
+            await DisplayAlert("Repair complete", $"Repaired copy saved to:{Environment.NewLine}{output}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Archive repair failed.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+
+    private async Task JoinVolumeSetAsync()
+    {
+        try
+        {
+            var first = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Select first .001 volume part" });
+            if (first is null) return;
+            var firstPath = await CopyPickedFileToCacheAsync(first);
+            if (!first.FileName.EndsWith(".001", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Select the first volume part ending in .001.");
+
+            var folder = await FolderPicker.Default.PickAsync();
+            if (!folder.IsSuccessful) return;
+            var outputName = Path.GetFileNameWithoutExtension(first.FileName);
+            var output = Path.Combine(folder.Folder.Path, outputName);
+            SetBusy(true, "Joining archive volumes and verifying SHA-256…");
+            await Task.Run(() => _archiveService.JoinArchiveVolumes(firstPath, output));
+            SetBusy(false, "Archive volume set joined.");
+            await DisplayAlert("NZip", $"Joined archive saved to:{Environment.NewLine}{output}", "Done");
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not join volume set.");
+            await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+
     private async Task OpenArchivePathAsync(string localPath, string displayName, bool isNestedArchive = false)
     {
         if (_busy || !File.Exists(localPath)) return;
+        var extension = Path.GetExtension(localPath);
+        if (extension.Equals(".wim", StringComparison.OrdinalIgnoreCase))
+        {
+            await ExtractWimImageAsync(localPath);
+            return;
+        }
+        if (extension.Equals(".iso", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".cab", StringComparison.OrdinalIgnoreCase))
+        {
+            await ExtractStandaloneArchiveAsync(localPath, displayName);
+            return;
+        }
         try
         {
             SetBusy(true, $"Opening {displayName}…");
@@ -419,7 +638,9 @@ public partial class MainPage : ContentPage
             "Files → TAR", "Folder → TAR",
             "Files → TAR.GZ", "Folder → TAR.GZ",
             "Files → TAR.ZST", "Folder → TAR.ZST",
-            "Files → ZSTD");
+            "Files → TAR.BZ2", "Folder → TAR.BZ2",
+            "Files → TAR.XZ", "Folder → TAR.XZ",
+            "Files → ZSTD", "Files → BZIP2", "Files → XZ");
 #else
         var action = await DisplayActionSheet("Create archive", "Cancel", null,
             "Files → ZIP", "Folder → ZIP", "Files → Locked ZIP",
@@ -472,6 +693,24 @@ public partial class MainPage : ContentPage
                 break;
             case "Files → ZSTD":
                 await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".zst");
+                break;
+            case "Files → TAR.BZ2":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".tar.bz2");
+                break;
+            case "Folder → TAR.BZ2":
+                await CreateFromFolderAsync(sevenZip: false, locked: false, archiveFormat: ".tar.bz2");
+                break;
+            case "Files → TAR.XZ":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".tar.xz");
+                break;
+            case "Folder → TAR.XZ":
+                await CreateFromFolderAsync(sevenZip: false, locked: false, archiveFormat: ".tar.xz");
+                break;
+            case "Files → BZIP2":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".bz2");
+                break;
+            case "Files → XZ":
+                await CreateFromFilesAsync(sevenZip: false, locked: false, archiveFormat: ".xz");
                 break;
         }
     }
@@ -638,7 +877,7 @@ public partial class MainPage : ContentPage
     private static string GetArchiveFolderName(string archivePath)
     {
         var name = Path.GetFileName(archivePath);
-        foreach (var extension in new[] { ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz" })
+        foreach (var extension in new[] { ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz", ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz" })
         {
             if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                 return name[..^extension.Length];
@@ -668,16 +907,19 @@ public partial class MainPage : ContentPage
     {
         if (files.Count == 0) return;
         var extension = archiveFormat ?? (sevenZip ? ".7z" : ".zip");
-        var isTar = extension is ".tar" or ".tar.gz" or ".tar.zst";
+        var isTar = extension is ".tar" or ".tar.gz" or ".tar.zst" or ".tar.bz2" or ".tar.xz";
         var isZstdFile = extension == ".zst";
-        if (locked && (isTar || isZstdFile))
+        var isBzip2File = extension == ".bz2";
+        var isXzFile = extension == ".xz";
+        var isSingleFileCompression = isZstdFile || isBzip2File || isXzFile;
+        if (locked && (isTar || isSingleFileCompression))
         {
             await DisplayAlert("NZip", "Password protection is currently available for ZIP and 7Z archives only.", "Close");
             return;
         }
-        if (isZstdFile && files.Count != 1)
+        if (isSingleFileCompression && files.Count != 1)
         {
-            await DisplayAlert("NZip", "A standalone .zst file compresses one input file at a time.", "Close");
+            await DisplayAlert("NZip", "A standalone compressed file (.zst, .bz2 or .xz) accepts one input file at a time.", "Close");
             return;
         }
         string? password = null;
@@ -737,13 +979,23 @@ public partial class MainPage : ContentPage
                 {
                     _archiveService.CreateZstdFile(files[0], outputPath, level: 3);
                 }
+                else if (isBzip2File)
+                {
+                    _archiveService.CreateBzip2File(files[0], outputPath, level: 6);
+                }
+                else if (isXzFile)
+                {
+                    _archiveService.CreateXzFile(files[0], outputPath, level: 6);
+                }
                 else if (isTar)
                 {
                     var compression = extension switch
                     {
                         ".tar" => 0,
                         ".tar.gz" => 1,
-                        _ => 2
+                        ".tar.zst" => 2,
+                        ".tar.bz2" => 3,
+                        _ => 4
                     };
                     _archiveService.CreateTarArchive(files, outputPath, compression, baseDirectory);
                     progress.Report((100, "TAR archive created"));
@@ -1120,6 +1372,8 @@ public partial class MainPage : ContentPage
                extension.Equals(".lzma", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".zst", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".cab", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".iso", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".wim", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".arj", StringComparison.OrdinalIgnoreCase);
     }
 
