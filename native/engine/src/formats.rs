@@ -7,9 +7,14 @@ use std::{
 };
 
 use crc32fast::Hasher as Crc32;
+use bzip2::{read::BzDecoder, write::BzEncoder, Compression as BzCompression};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
-use sevenz_rust2::{ArchiveEntry, ArchiveWriter, ExtractLimits};
+use sevenz_rust2::{
+    encoder_options::Lzma2Options,
+    ArchiveEntry, ArchiveWriter, ExtractLimits, SourceReader,
+};
+use xz2::{read::XzDecoder, write::XzEncoder};
 use zip::{
     write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter,
 };
@@ -391,16 +396,29 @@ pub fn create_7z(paths: &[String], output: &str, base_directory: Option<&str>) -
     let result = (|| -> Result<()> {
         let sources = collect_sources(paths, base_directory, target)?;
         let mut writer = ArchiveWriter::create(&temporary).map_err(io_error)?;
+        let threads = std::thread::available_parallelism()
+            .map(|value| value.get() as u32)
+            .unwrap_or(2)
+            .clamp(1, 8);
+        // LZMA2 creates independent chunks inside one solid block, allowing
+        // the codec to use multiple CPU threads without buffering whole files.
+        writer.set_content_methods(vec![
+            Lzma2Options::from_level_mt(5, threads, 8 * 1024 * 1024).into()
+        ]);
+
+        let mut entries = Vec::with_capacity(sources.len());
+        let mut readers: Vec<SourceReader<Box<dyn Read>>> = Vec::with_capacity(sources.len());
         for item in sources {
             if item.is_directory {
-                let entry = ArchiveEntry::new_directory(&item.name);
-                writer.push_archive_entry(entry, None::<File>).map_err(io_error)?;
+                entries.push(ArchiveEntry::new_directory(&item.name));
+                readers.push(SourceReader::new(Box::new(io::empty()) as Box<dyn Read>));
             } else {
-                let entry = ArchiveEntry::from_path(&item.path, item.name.clone());
+                entries.push(ArchiveEntry::from_path(&item.path, item.name.clone()));
                 let input = File::open(&item.path).map_err(io_error)?;
-                writer.push_archive_entry(entry, Some(input)).map_err(io_error)?;
+                readers.push(SourceReader::new(Box::new(input) as Box<dyn Read>));
             }
         }
+        writer.push_archive_entries(entries, readers).map_err(io_error)?;
         let file = writer.finish().map_err(io_error)?;
         file.sync_all().map_err(io_error)?;
         commit_archive_file(&temporary, target)
@@ -554,6 +572,22 @@ pub fn create_tar(
                 let file = encoder.finish().map_err(io_error)?;
                 file.sync_all().map_err(io_error)?;
             }
+            3 => {
+                let encoder = BzEncoder::new(output_file, BzCompression::default());
+                let mut builder = tar::Builder::new(encoder);
+                append_tar_entries(&mut builder, &sources)?;
+                let encoder = builder.into_inner().map_err(io_error)?;
+                let file = encoder.finish().map_err(io_error)?;
+                file.sync_all().map_err(io_error)?;
+            }
+            4 => {
+                let encoder = XzEncoder::new(output_file, 6);
+                let mut builder = tar::Builder::new(encoder);
+                append_tar_entries(&mut builder, &sources)?;
+                let encoder = builder.into_inner().map_err(io_error)?;
+                let file = encoder.finish().map_err(io_error)?;
+                file.sync_all().map_err(io_error)?;
+            }
             _ => return Err("Unknown TAR compression mode.".into()),
         }
 
@@ -602,6 +636,8 @@ pub fn extract_tar(path: &str, destination: &str, compression: u32) -> Result<()
             let decoder = zstd::stream::read::Decoder::new(file).map_err(io_error)?;
             extract_tar_reader(decoder, destination)
         }
+        3 => extract_tar_reader(BzDecoder::new(file), destination),
+        4 => extract_tar_reader(XzDecoder::new(file), destination),
         _ => Err("Unknown TAR compression mode.".into()),
     }
 }
@@ -645,6 +681,78 @@ fn extract_tar_reader<R: Read>(reader: R, destination: &str) -> Result<()> {
         }
         write_stream_atomically(&root, &relative, &mut entry, Some(declared))?;
     }
+    Ok(())
+}
+
+pub fn create_bzip2_file(input_path: &str, output_path: &str, level: u32) -> Result<()> {
+    if level > 9 {
+        return Err("BZIP2 compression level must be between 0 and 9.".into());
+    }
+    create_stream_compressed_file(input_path, output_path, |output| {
+        Ok(BzEncoder::new(output, BzCompression::new(level)))
+    }, |encoder| encoder.finish().map_err(io_error))
+}
+
+pub fn create_xz_file(input_path: &str, output_path: &str, level: u32) -> Result<()> {
+    if level > 9 {
+        return Err("XZ compression level must be between 0 and 9.".into());
+    }
+    create_stream_compressed_file(input_path, output_path, |output| {
+        Ok(XzEncoder::new(output, level))
+    }, |encoder| encoder.finish().map_err(io_error))
+}
+
+fn create_stream_compressed_file<W, F, Finish>(
+    input_path: &str,
+    output_path: &str,
+    create_encoder: F,
+    finish_encoder: Finish,
+) -> Result<()>
+where
+    W: Write,
+    F: FnOnce(File) -> Result<W>,
+    Finish: FnOnce(W) -> Result<File>,
+{
+    let target = Path::new(output_path);
+    let parent = target.parent().ok_or_else(|| "Output file has no parent folder.".to_owned())?;
+    fs::create_dir_all(parent).map_err(io_error)?;
+    let temporary = new_temp_path(parent, "compressed")?;
+    let result = (|| -> Result<()> {
+        let mut input = File::open(input_path).map_err(io_error)?;
+        let output = File::create(&temporary).map_err(io_error)?;
+        let mut encoder = create_encoder(output)?;
+        io::copy(&mut input, &mut encoder).map_err(io_error)?;
+        let output = finish_encoder(encoder)?;
+        output.sync_all().map_err(io_error)?;
+        commit_archive_file(&temporary, target)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+pub fn extract_bzip2_file(path: &str, destination: &str) -> Result<()> {
+    let input = File::open(path).map_err(io_error)?;
+    let output_name = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
+    let output_name = output_name.strip_suffix(".bz2").or_else(|| output_name.strip_suffix(".BZ2"))
+        .filter(|value| !value.is_empty()).unwrap_or("decompressed");
+    let relative = safe_relative_name(output_name)?;
+    let root = prepare_destination(Path::new(destination))?;
+    let mut decoder = BzDecoder::new(input);
+    write_stream_atomically(&root, &relative, &mut decoder, None)?;
+    Ok(())
+}
+
+pub fn extract_xz_file(path: &str, destination: &str) -> Result<()> {
+    let input = File::open(path).map_err(io_error)?;
+    let output_name = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
+    let output_name = output_name.strip_suffix(".xz").or_else(|| output_name.strip_suffix(".XZ"))
+        .filter(|value| !value.is_empty()).unwrap_or("decompressed");
+    let relative = safe_relative_name(output_name)?;
+    let root = prepare_destination(Path::new(destination))?;
+    let mut decoder = XzDecoder::new(input);
+    write_stream_atomically(&root, &relative, &mut decoder, None)?;
     Ok(())
 }
 
@@ -890,6 +998,44 @@ mod tests {
         extract_zstd_file(compressed.to_str().unwrap(), output.to_str().unwrap()).unwrap();
 
         assert_eq!(fs::read(output.join("payload.txt")).unwrap(), b"zstd native write round trip");
+    }
+
+    #[test]
+    fn tar_bzip2_and_xz_native_round_trip() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("payload.txt");
+        fs::write(&input, b"tar compression round trip").unwrap();
+
+        let bz2 = temp.path().join("payload.tar.bz2");
+        let bz2_out = temp.path().join("bz2-out");
+        create_tar(&[input.to_string_lossy().into_owned()], bz2.to_str().unwrap(), None, 3).unwrap();
+        extract_tar(bz2.to_str().unwrap(), bz2_out.to_str().unwrap(), 3).unwrap();
+        assert_eq!(fs::read(bz2_out.join("payload.txt")).unwrap(), b"tar compression round trip");
+
+        let xz = temp.path().join("payload.tar.xz");
+        let xz_out = temp.path().join("xz-out");
+        create_tar(&[input.to_string_lossy().into_owned()], xz.to_str().unwrap(), None, 4).unwrap();
+        extract_tar(xz.to_str().unwrap(), xz_out.to_str().unwrap(), 4).unwrap();
+        assert_eq!(fs::read(xz_out.join("payload.txt")).unwrap(), b"tar compression round trip");
+    }
+
+    #[test]
+    fn standalone_bzip2_and_xz_native_round_trip() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("payload.txt");
+        fs::write(&input, b"standalone compressor test").unwrap();
+
+        let bz2 = temp.path().join("payload.txt.bz2");
+        let bz_out = temp.path().join("bz-out");
+        create_bzip2_file(input.to_str().unwrap(), bz2.to_str().unwrap(), 6).unwrap();
+        extract_bzip2_file(bz2.to_str().unwrap(), bz_out.to_str().unwrap()).unwrap();
+        assert_eq!(fs::read(bz_out.join("payload.txt")).unwrap(), b"standalone compressor test");
+
+        let xz = temp.path().join("payload.txt.xz");
+        let xz_out = temp.path().join("xz-out");
+        create_xz_file(input.to_str().unwrap(), xz.to_str().unwrap(), 6).unwrap();
+        extract_xz_file(xz.to_str().unwrap(), xz_out.to_str().unwrap()).unwrap();
+        assert_eq!(fs::read(xz_out.join("payload.txt")).unwrap(), b"standalone compressor test");
     }
 
     #[test]
