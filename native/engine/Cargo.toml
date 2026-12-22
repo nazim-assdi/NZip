@@ -15,7 +15,7 @@ crc32fast = "=1.5.0"
 flate2 = "=1.1.11"
 sha2 = "=0.10.9"
 tar = "=0.4.46"
-sevenz-rust2 = { version = "=0.29.0", default-features = false, features = ["util", "compress", "aes256"] }
+sevenz-rust2 = { version = "=0.29.0", default-features = false, features = ["util", "compress", "aes256", "bzip2", "ppmd", "deflate", "zstd"] }
 walkdir = "=2.5.0"
 zip = { version = "=9.10.0", features = ["deflate", "zstd"] }
 zstd = "=0.14.5"
