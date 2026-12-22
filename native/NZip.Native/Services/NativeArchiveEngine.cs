@@ -55,6 +55,20 @@ internal static class NativeArchiveEngine
         [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDirectory);
 
+    [DllImport("nzip_engine", EntryPoint = "nzip_create_tar", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateTar(
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPUTF8Str, SizeParamIndex = 1)] string[] sourcePaths,
+        nuint sourceCount,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDirectory,
+        uint compression);
+
+    [DllImport("nzip_engine", EntryPoint = "nzip_create_zstd_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateZstdFile(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string inputPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string outputPath,
+        int level);
+
     [DllImport("nzip_engine", EntryPoint = "nzip_verify_zip", CallingConvention = CallingConvention.Cdecl)]
     private static extern int VerifyZip([MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath);
 
@@ -111,6 +125,26 @@ internal static class NativeArchiveEngine
                 : CreateZip(sourcePaths.ToArray(), (nuint)sourcePaths.Count, outputPath, baseDirectory),
             sevenZip ? "7Z creation" : "ZIP creation",
             compatibilityFallback: false);
+    }
+
+    public static bool TryCreateTarArchive(
+        IReadOnlyList<string> sourcePaths,
+        string outputPath,
+        int compression,
+        string? baseDirectory)
+    {
+        if (sourcePaths.Count == 0) return false;
+        if (compression is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(compression));
+        return Invoke(
+            () => CreateTar(sourcePaths.ToArray(), (nuint)sourcePaths.Count, outputPath, baseDirectory, (uint)compression),
+            compression switch { 0 => "TAR creation", 1 => "TAR.GZ creation", _ => "TAR.ZST creation" },
+            compatibilityFallback: false);
+    }
+
+    public static bool TryCreateZstdFile(string inputPath, string outputPath, int level = 3)
+    {
+        return Invoke(() => CreateZstdFile(inputPath, outputPath, level),
+            "Zstandard file compression", compatibilityFallback: false);
     }
 
     public static bool TryVerifyArchive(string archivePath)
