@@ -775,3 +775,32 @@ pub unsafe extern "C" fn nzip_join_archive_volumes(
         advanced::join_archive_volumes(&first, &output)
     })
 }
+
+
+/// Writes a UTF-8 text preview into caller-owned memory. Returns NZIP_ERROR
+/// when the buffer is too small; the required byte count can be obtained from
+/// the last-error string. The output buffer is always NUL-terminated on success.
+#[no_mangle]
+pub unsafe extern "C" fn nzip_preview_archive(
+    archive_path: *const c_char,
+    output_text: *mut c_char,
+    output_capacity: usize,
+) -> i32 {
+    ffi_operation(|| {
+        if output_text.is_null() || output_capacity == 0 {
+            return Err("Preview output buffer is missing.".into());
+        }
+        let archive = ffi_string(archive_path, "Archive path")?;
+        let preview = formats::preview_archive(&archive)?;
+        let bytes = preview.as_bytes();
+        if bytes.len().saturating_add(1) > output_capacity {
+            return Err(format!(
+                "Preview buffer too small. Required at least {} bytes.",
+                bytes.len().saturating_add(1)
+            ));
+        }
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), output_text.cast::<u8>(), bytes.len());
+        *output_text.add(bytes.len()) = 0;
+        Ok(())
+    })
+}
