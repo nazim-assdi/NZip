@@ -1250,11 +1250,15 @@ mod tests {
         let source_dir = temp.path().join("source");
         fs::create_dir_all(source_dir.join("nested")).unwrap();
         fs::write(source_dir.join("nested/data.txt"), b"native 7z round trip").unwrap();
+        fs::write(source_dir.join("nested/second.txt"), b"second solid block entry").unwrap();
         let archive = temp.path().join("test.7z");
         let destination = temp.path().join("7z-out");
 
         create_7z(
-            &[source_dir.join("nested/data.txt").to_string_lossy().into_owned()],
+            &[
+                source_dir.join("nested/data.txt").to_string_lossy().into_owned(),
+                source_dir.join("nested/second.txt").to_string_lossy().into_owned(),
+            ],
             archive.to_str().unwrap(),
             Some(source_dir.to_str().unwrap()),
         ).unwrap();
@@ -1262,6 +1266,7 @@ mod tests {
         extract_7z(archive.to_str().unwrap(), destination.to_str().unwrap()).unwrap();
 
         assert_eq!(fs::read(destination.join("nested/data.txt")).unwrap(), b"native 7z round trip");
+        assert_eq!(fs::read(destination.join("nested/second.txt")).unwrap(), b"second solid block entry");
     }
 
     #[test]
@@ -1352,6 +1357,22 @@ mod tests {
         create_xz_file(input.to_str().unwrap(), xz.to_str().unwrap(), 6).unwrap();
         extract_xz_file(xz.to_str().unwrap(), xz_out.to_str().unwrap()).unwrap();
         assert_eq!(fs::read(xz_out.join("payload.txt")).unwrap(), b"standalone compressor test");
+    }
+
+    #[test]
+    fn preview_zip_returns_bounded_archive_listing() {
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("preview.txt");
+        let archive = temp.path().join("preview.zip");
+        fs::write(&source, b"preview data").unwrap();
+        create_zip(
+            &[source.to_string_lossy().into_owned()],
+            archive.to_str().unwrap(),
+            None,
+        ).unwrap();
+        let text = preview_archive(archive.to_str().unwrap()).unwrap();
+        assert!(text.contains("NZip Archive Preview"));
+        assert!(text.contains("preview.txt"));
     }
 
     #[test]
