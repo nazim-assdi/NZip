@@ -280,7 +280,8 @@ fn extract_zip(archive_path: &Path, destination: &Path) -> EngineResult<()> {
         let (temporary_path, mut output) = create_temp_file(parent_path)?;
 
         let write_result = (|| -> EngineResult<()> {
-            copy_entry(&mut entry, &mut output, entry.size())?;
+            let expected_size = entry.size();
+            copy_entry(&mut entry, &mut output, expected_size)?;
             output.flush()?;
             output.sync_all()?;
             drop(output);
