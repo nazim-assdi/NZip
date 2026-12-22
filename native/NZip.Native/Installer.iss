@@ -24,6 +24,7 @@ SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
 SetupLogging=yes
+ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
@@ -169,6 +170,26 @@ Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtra
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractToFolder"; ValueType: string; ValueName: ""; ValueData: "Extract to folder with NZip"; Flags: uninsdeletekey; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractToFolder"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\NZip.Native.exe,0"; Tasks: archiveassoc
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xz\shell\NZipExtractToFolder\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NZip.Native.exe"" --extract-to-folder ""%1"""; Tasks: archiveassoc
+
+
+
+; Native Explorer Preview Handler. It runs in prevhost.exe and loads the
+; adjacent Rust engine DLL from the Preview directory. User-level registration
+; avoids requiring administrator rights.
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; ValueType: string; ValueName: ""; ValueData: "NZip Archive Preview Handler"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; ValueType: string; ValueName: "AppID"; ValueData: "{{D7E64977-9B38-4F1D-BDF3-2F0E7C9A0D61}}"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\Preview\NZipPreview.dll"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\AppID\{{D7E64977-9B38-4F1D-BDF3-2F0E7C9A0D61}}"; ValueType: string; ValueName: "DllSurrogate"; ValueData: "prevhost.exe"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"; ValueType: string; ValueName: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; ValueData: "NZip Archive Preview"; Flags: uninsdeletevalue; Tasks: archiveassoc
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.7z\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tar\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.cab\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tgz\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.tbz2\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.txz\shellex\{{8895B1C6-B41F-4C1C-A562-0D564250836F}}"; ValueType: string; ValueName: ""; ValueData: "{{C4F7E22B-6A90-4B2C-8F0C-3E6D9A4B2101}}"; Flags: uninsdeletekey; Tasks: archiveassoc
 
 [Run]
 Filename: "{app}\NZip.Native.exe"; Description: "Launch NZip"; Flags: postinstall nowait skipifsilent
