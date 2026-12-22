@@ -934,7 +934,7 @@ public partial class MainPage : ContentPage
     private static string GetArchiveFolderName(string archivePath)
     {
         var name = Path.GetFileName(archivePath);
-        foreach (var extension in new[] { ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz", ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz" })
+        foreach (var extension in new[] { ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz", ".tbz2", ".txz", ".tzst", ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst" })
         {
             if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                 return name[..^extension.Length];
@@ -1431,6 +1431,10 @@ public partial class MainPage : ContentPage
                extension.Equals(".cab", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".iso", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".wim", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tbz", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tbz2", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".txz", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tzst", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".arj", StringComparison.OrdinalIgnoreCase);
     }
 
