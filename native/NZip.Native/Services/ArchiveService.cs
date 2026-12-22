@@ -39,8 +39,19 @@ public sealed class ArchiveService
     public void Extract(string archivePath, string destination, IReadOnlyCollection<string>? selected,
         string? password, Action<int, string>? progress, CancellationToken token = default)
     {
+#if WINDOWS
+        if ((selected is null || selected.Count == 0) &&
+            string.Equals(Path.GetExtension(archivePath), ".zip", StringComparison.OrdinalIgnoreCase) &&
+            NativeArchiveEngine.TryExtractZip(archivePath, destination))
+        {
+            progress?.Invoke(100, "Native ZIP extraction complete");
+            return;
+        }
+#endif
         Directory.CreateDirectory(destination);
         var root = Path.GetFullPath(destination);
+        if (IsReparsePoint(root))
+            throw new InvalidDataException("The selected destination cannot be a symbolic link or reparse point.");
         if (!root.EndsWith(Path.DirectorySeparatorChar)) root += Path.DirectorySeparatorChar;
         using var archive = ArchiveFactory.OpenArchive(archivePath, Options(password));
         var files = archive.Entries.Where(entry => !entry.IsDirectory).ToList();
@@ -48,7 +59,10 @@ public sealed class ArchiveService
         foreach (var folder in archive.Entries.Where(entry => entry.IsDirectory && IsSelected(entry.Key, selected)))
         {
             token.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(GetSafePath(root, folder.Key));
+            var folderPath = GetSafePath(root, folder.Key);
+            EnsureNoReparsePoint(root, folderPath, includeLeaf: true);
+            Directory.CreateDirectory(folderPath);
+            EnsureNoReparsePoint(root, folderPath, includeLeaf: true);
         }
 
         var total = Math.Max(1, files.Count(entry => IsSelected(entry.Key, selected)));
@@ -66,9 +80,7 @@ public sealed class ArchiveService
                 if (IsSelected(current.Key, selected))
                 {
                     var target = GetSafePath(root, current.Key);
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 131072, FileOptions.SequentialScan);
-                    Copy(input, output, token);
+                    WriteEntryAtomically(root, target, input, token);
                     completed++;
                     progress?.Invoke((int)Math.Round(completed * 100d / total), Path.GetFileName(current.Key));
                 }
@@ -81,10 +93,8 @@ public sealed class ArchiveService
             {
                 token.ThrowIfCancellationRequested();
                 var target = GetSafePath(root, entry.Key);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 using var input = entry.OpenEntryStream();
-                using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 131072, FileOptions.SequentialScan);
-                Copy(input, output, token);
+                WriteEntryAtomically(root, target, input, token);
                 completed++;
                 progress?.Invoke((int)Math.Round(completed * 100d / total), Path.GetFileName(entry.Key));
             }
@@ -275,23 +285,146 @@ public sealed class ArchiveService
         return false;
     }
 
-    private static string NormalizeKey(string? key) => (key ?? string.Empty).Replace('\\', '/').TrimStart('/');
+    private static string NormalizeKey(string? key) => (key ?? string.Empty).Replace('\\', '/');
 
     private static string GetSafePath(string root, string key)
     {
-        var segments = NormalizeKey(key).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var normalized = NormalizeKey(key);
+        if (string.IsNullOrWhiteSpace(normalized) || normalized.StartsWith('/') || Path.IsPathRooted(normalized))
+            throw new InvalidDataException("The archive contains an absolute or empty file path.");
+
+        var trimmed = normalized.TrimEnd('/');
+        var segments = trimmed.Split('/');
         if (segments.Length == 0 || segments.Any(segment =>
-            segment is "." or ".." || segment.Contains(':') || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            string.IsNullOrEmpty(segment) ||
+            segment is "." or ".." ||
+            segment.Contains(':') ||
+            segment.EndsWith('.') ||
+            segment.EndsWith(' ') ||
+            segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            IsWindowsDeviceName(segment)))
             throw new InvalidDataException("The archive contains an unsafe file path.");
-        var target = Path.GetFullPath(Path.Combine(root, Path.Combine(segments)));
-        if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+
+        var rootFull = Path.GetFullPath(root);
+        var target = Path.GetFullPath(Path.Combine(rootFull, Path.Combine(segments)));
+        var rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar)
+            ? rootFull
+            : rootFull + Path.DirectorySeparatorChar;
+        if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The archive contains a path outside the selected folder.");
+
+        EnsureNoReparsePoint(rootFull, target, includeLeaf: false);
         return target;
+    }
+
+    private static bool IsWindowsDeviceName(string segment)
+    {
+        var baseName = segment.Split('.')[0];
+        var upper = baseName.ToUpperInvariant();
+        return upper is "CON" or "PRN" or "AUX" or "NUL" ||
+            (upper.Length == 4 &&
+             (upper.StartsWith("COM", StringComparison.Ordinal) || upper.StartsWith("LPT", StringComparison.Ordinal)) &&
+             upper[3] is >= '1' and <= '9');
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private static void EnsureNoReparsePoint(string root, string target, bool includeLeaf)
+    {
+        var rootFull = Path.GetFullPath(root);
+        if (IsReparsePoint(rootFull))
+            throw new InvalidDataException("Extraction cannot follow a symbolic link or reparse point.");
+
+        var targetFull = Path.GetFullPath(target);
+        var relative = Path.GetRelativePath(rootFull, targetFull);
+        if (Path.IsPathRooted(relative) ||
+            relative == ".." ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException("The extraction path escapes the selected destination.");
+
+        var segments = relative.Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries);
+        var current = rootFull;
+
+        for (var index = 0; index < segments.Length; index++)
+        {
+            var isLeaf = index == segments.Length - 1;
+            if (isLeaf && !includeLeaf) break;
+
+            current = Path.Combine(current, segments[index]);
+            if (IsReparsePoint(current))
+                throw new InvalidDataException("Extraction cannot write through a symbolic link or reparse point.");
+
+            if (index < segments.Length - 1 && (File.Exists(current) || Directory.Exists(current)) &&
+                !Directory.Exists(current))
+                throw new InvalidDataException("An existing file blocks an archive directory path.");
+        }
+    }
+
+    private static void WriteEntryAtomically(string root, string target, Stream source, CancellationToken token)
+    {
+        var parent = Path.GetDirectoryName(target)
+            ?? throw new InvalidDataException("The archive entry has no parent directory.");
+
+        EnsureNoReparsePoint(root, parent, includeLeaf: true);
+        Directory.CreateDirectory(parent);
+        EnsureNoReparsePoint(root, parent, includeLeaf: true);
+        EnsureNoReparsePoint(root, target, includeLeaf: true);
+        if (Directory.Exists(target))
+            throw new InvalidDataException("An archive file conflicts with an existing directory.");
+
+        var temporary = Path.Combine(parent, $".nzip-{Guid.NewGuid():N}.partial");
+        try
+        {
+            using (var output = new FileStream(
+                temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                1024 * 1024, FileOptions.SequentialScan))
+            {
+                Copy(source, output, token);
+                output.Flush(flushToDisk: true);
+            }
+
+            token.ThrowIfCancellationRequested();
+            EnsureNoReparsePoint(root, target, includeLeaf: true);
+
+            // Same-directory rename commits the completed file atomically.
+            // Existing regular files retain the current NZip overwrite behavior.
+            File.Move(temporary, target, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+            catch
+            {
+                // Preserve the original extraction exception; stale .partial
+                // files can be cleaned on the next NZip launch.
+            }
+        }
     }
 
     private static void Copy(Stream source, Stream destination, CancellationToken token)
     {
-        var buffer = new byte[131072];
+        var buffer = new byte[1024 * 1024];
         int read;
         while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
         {
