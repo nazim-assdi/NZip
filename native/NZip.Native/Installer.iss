@@ -1,5 +1,5 @@
 #define MyAppName "NZip"
-#define MyAppVersion "2.7.0"
+#define MyAppVersion "2.8.0"
 #ifndef SourceDir
   #define SourceDir "publish"
 #endif
@@ -15,7 +15,7 @@ DefaultDirName={localappdata}\Programs\NZip
 DefaultGroupName=NZip
 UninstallDisplayIcon={app}\NZip.Native.exe
 OutputDir={#OutputDir}
-OutputBaseFilename=NZip-Setup-x64
+OutputBaseFilename=NZip-Lite-Setup-x64
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
@@ -24,6 +24,7 @@ SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
 SetupLogging=yes
+InfoBeforeFile=Lite-Requirements.txt
 ChangesAssociations=yes
 
 [Tasks]
