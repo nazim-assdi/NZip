@@ -575,7 +575,7 @@ public partial class MainPage : ContentPage
         {
             SetBusy(false, $"No installed app could open {item.Name}.");
             await DisplayAlert("Open file",
-                $"Windows could not find a compatible app for {item.Name}.\n\n{ex.Message}",
+                $"The system could not find a compatible app for {item.Name}.\n\n{ex.Message}",
                 "Close");
         }
     }
