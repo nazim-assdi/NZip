@@ -1148,9 +1148,9 @@ public partial class MainPage : ContentPage
 
         if (!imageTypes.Contains(extension) && !textTypes.Contains(extension))
         {
-            await DisplayAlert("Preview not available",
-                $"{item.Name} cannot be previewed inside NZip. Use Open or Open with to launch it in an installed application.",
-                "Close");
+            // Delegate formats that NZip does not render itself to the Windows
+            // file association, just like opening the same file in File Explorer.
+            await OpenExternalEntryAsync(item);
             return;
         }
 
@@ -1669,20 +1669,24 @@ public partial class MainPage : ContentPage
         {
             try
             {
+                var association = WindowsFileAssociationService.Inspect(path);
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = path,
                     UseShellExecute = true,
                     Verb = "open"
                 });
+                var appName = association.DefaultApplication;
                 SetBusy(false, IsWindowsInstallerFile(extension)
                     ? $"Started the Windows installer for {item.Name}."
-                    : $"Opened {item.Name} with its Windows app.");
+                    : string.IsNullOrWhiteSpace(appName)
+                        ? $"Opened {item.Name} with its Windows app."
+                        : $"Opened {item.Name} with {appName}.");
                 return;
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
-                // No registered handler: fall through to Windows' app picker.
+                // No default handler: fall through to Windows' installed-app picker.
             }
         }
 
@@ -1801,6 +1805,71 @@ public partial class MainPage : ContentPage
             SetBusy(false, "Could not create editable copy.");
             await DisplayAlert("Edit copy error", ex.Message, "Close");
         }
+    }
+
+    private async Task ShowWindowsAppInfoAsync(ArchiveItem item)
+    {
+        if (item.IsDirectory)
+        {
+            EnterFolder(item);
+            return;
+        }
+
+        if (IsArchiveEntry(item))
+        {
+            await DisplayAlert("NZip archive",
+                $"{item.Name} is an archive. NZip can browse it directly inside this window.",
+                "Close");
+            return;
+        }
+
+        try
+        {
+            var path = await ExtractEntryToCacheAsync(item);
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+#if WINDOWS
+            var association = WindowsFileAssociationService.Inspect(path);
+            var appName = association.DefaultApplication;
+            var details = $"File: {item.Name}{Environment.NewLine}" +
+                $"Type: {association.FileType}{Environment.NewLine}" +
+                $"Extension: {association.Extension}{Environment.NewLine}" +
+                $"Windows app: {(string.IsNullOrWhiteSpace(appName) ? "No default app assigned" : appName)}";
+
+            var actions = association.HasDefaultApplication
+                ? new[] { "Open with default app", "Choose another installed app" }
+                : new[] { "Choose an installed app" };
+            var choice = await DisplayActionSheet(details, "Close", null, actions);
+
+            if (choice == "Open with default app")
+            {
+                if (await ConfirmExternalOpenAsync(item))
+                    await LaunchLocalFileAsync(item, path);
+            }
+            else if (choice == "Choose another installed app" ||
+                     choice == "Choose an installed app")
+            {
+                if (await ConfirmExternalOpenAsync(item))
+                    await LaunchLocalFileAsync(item, path, chooseApp: true);
+            }
+#else
+            await DisplayAlert("File information",
+                $"File: {item.Name}{Environment.NewLine}Type: {item.TypeText}{Environment.NewLine}" +
+                $"Size: {item.SizeText}{Environment.NewLine}Open with: Android installed apps",
+                "Close");
+#endif
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, "Could not inspect the file association.");
+            await DisplayAlert("File information", ex.Message, "Close");
+        }
+    }
+
+    private async void OnContextAppInfoClicked(object sender, EventArgs e)
+    {
+        var item = GetContextItem(sender);
+        if (item is not null) await ShowWindowsAppInfoAsync(item);
     }
 
     private async void OnContextOpenWithClicked(object sender, EventArgs e)
@@ -1994,6 +2063,14 @@ public partial class MainPage : ContentPage
 
     private async void OnInfoClicked(object sender, EventArgs e)
     {
+#if WINDOWS
+        var selectedItem = GetSelectedEntry();
+        if (selectedItem is not null)
+        {
+            await ShowWindowsAppInfoAsync(selectedItem);
+            return;
+        }
+#endif
         if (string.IsNullOrWhiteSpace(_archivePath))
         {
             await DisplayAlert("Archive information", "Open an archive first.", "Close");
