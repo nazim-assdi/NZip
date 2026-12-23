@@ -18,9 +18,11 @@ target_link_libraries(NZipPreview PRIVATE ole32 shell32 shlwapi uuid)
 set_target_properties(NZipPreview PROPERTIES
   OUTPUT_NAME "NZipPreview"
   PREFIX ""
-  RUNTIME_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/\${CMAKE_CFG_INTDIR}"
-  LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_BINARY_DIR}/\${CMAKE_CFG_INTDIR}"
 )
+
+# Let multi-config generators (Visual Studio) place the DLL in their normal
+# configuration directory, e.g. <build>/Release/NZipPreview.dll. Avoid
+# escaping CMake variables here: that previously created a literal nested path.
 
 # Ship the COM DLL without requiring a separate MSVC runtime installation.
 set_property(TARGET NZipPreview PROPERTY
