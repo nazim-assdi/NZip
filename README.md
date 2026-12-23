@@ -2,8 +2,8 @@
 
 NZip is an offline-first archive utility built as a native application for Windows and Android.
 
-- **Windows:** .NET MAUI with native WinUI 3 controls; the Windows installer contains a self-contained desktop application.
-- **Android:** native Android app built from the same .NET MAUI codebase.
+- **Windows Lite:** framework-dependent .NET MAUI/WinUI 3 installer; it uses shared .NET 11 and Windows App SDK runtimes instead of bundling them with NZip. This substantially reduces the installer, but those runtimes must be installed once on the PC.
+- **Android Lite:** Release APK for ARM64 devices only. A universal APK can still be built with `-p:NZipAndroidUniversal=true`.
 - **No browser engine:** no React/Vite frontend, Chromium, Electron, WebView, or browser shell.
 - **Local-only:** archive reading, creation, encryption, and extraction happen on the device. NZip does not upload files or call cloud/AI services.
 
@@ -18,9 +18,15 @@ NZip is an offline-first archive utility built as a native application for Windo
 - Windows right-click menu on archive entries: open/preview, extract only this item/folder, extract here, compress to ZIP/7Z, or create a locked 7Z.
 - Windows File Explorer folder right-click verbs: Compress to ZIP, Compress to 7Z, Compress & Lock to ZIP, and Compress & Lock to 7Z.
 - Android file-manager “Open with” support for common archive types.
-- Warm dark, eye-comfort interface that adapts to narrow phone screens.
+- Compact Golden Light archive browser with a classic toolbar and a narrow-screen mobile layout.
 
 RAR is a closed/proprietary archive format. NZip can open and extract RAR/RAR5 files, but it does not create RAR files. For new archives use ZIP or 7Z; use locked 7Z for password protection.
+
+## Lite build notes
+
+The Windows Lite installer is intentionally framework-dependent. It requires the .NET 11 Desktop Runtime (x64) and a compatible Windows App SDK Runtime already installed on the PC. This avoids copying those shared runtimes into every NZip installer. Choose a self-contained build instead when a portable/offline install with no shared runtime prerequisites is more important than download size.
+
+The Android Lite APK targets ARM64 only to avoid packaging unused 32-bit ARM and x64 native libraries. Older 32-bit-only phones require a universal APK built with `-p:NZipAndroidUniversal=true`.
 
 ## Native project
 
