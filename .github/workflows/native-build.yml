@@ -43,9 +43,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build artifacts/preview-build --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "artifacts/preview-build/Release/NZipPreview.dll")) {
+          $previewDll = Get-ChildItem -Path "artifacts/preview-build" -Filter "NZipPreview.dll" -File -Recurse | Select-Object -First 1
+          if ($null -eq $previewDll) {
+            Get-ChildItem -Path "artifacts/preview-build" -File -Recurse | Select-Object -ExpandProperty FullName
             throw "The native Explorer preview handler DLL was not built."
           }
+          $previewPackage = "artifacts/windows/Preview"
+          New-Item -ItemType Directory -Force -Path $previewPackage | Out-Null
+          Copy-Item $previewDll.FullName (Join-Path $previewPackage "NZipPreview.dll") -Force
       - name: Install MAUI workload
         run: dotnet workload install maui-windows
       - name: Restore Windows runtime
@@ -63,11 +68,7 @@ jobs:
           $previewFolder = Join-Path $publish "Preview"
           New-Item -ItemType Directory -Force -Path $previewFolder | Out-Null
           Copy-Item $nativeEngine (Join-Path $previewFolder "nzip_engine.dll") -Force
-          Copy-Item "artifacts/preview-build/Release/NZipPreview.dll" (Join-Path $previewFolder "NZipPreview.dll") -Force
-          $previewFolder = Join-Path $publish "Preview"
-          New-Item -ItemType Directory -Force -Path $previewFolder | Out-Null
-          Copy-Item $nativeEngine (Join-Path $previewFolder "nzip_engine.dll") -Force
-          Copy-Item "artifacts/preview-build/Release/NZipPreview.dll" (Join-Path $previewFolder "NZipPreview.dll") -Force
+          Copy-Item "artifacts/windows/Preview/NZipPreview.dll" (Join-Path $previewFolder "NZipPreview.dll") -Force
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Build EXE installer
@@ -93,13 +94,7 @@ jobs:
             throw "The Explorer preview handler DLL was not packaged."
           }
           if (!(Test-Path "artifacts/windows/publish/Preview/nzip_engine.dll")) {
-            throw "The preview handler native engine dependency is missing."
-          }
-          if (!(Test-Path "artifacts/windows/publish/Preview/NZipPreview.dll")) {
-            throw "The Explorer preview handler DLL was not packaged."
-          }
-          if (!(Test-Path "artifacts/windows/publish/Preview/nzip_engine.dll")) {
-            throw "The preview handler's native archive engine dependency is missing."
+            throw "The preview handler native archive engine dependency is missing."
           }
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
