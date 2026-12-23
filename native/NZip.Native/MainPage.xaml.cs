@@ -108,7 +108,7 @@ public partial class MainPage : ContentPage
             !string.Equals(externalPath, _lastExternalArchivePath, StringComparison.OrdinalIgnoreCase))
         {
             _lastExternalArchivePath = externalPath;
-            await OpenArchivePathAsync(externalPath, Path.GetFileName(externalPath));
+            await OpenAnyLocalFileAsync(externalPath, Path.GetFileName(externalPath));
         }
 #endif
 #if ANDROID
@@ -515,15 +515,68 @@ public partial class MainPage : ContentPage
         if (_busy) return;
         try
         {
-            var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Open archive" });
+            var picked = await FilePicker.Default.PickAsync(
+                new PickOptions { PickerTitle = "Open an archive or file" });
             if (picked is null) return;
-            var localPath = await CopyPickedFileToCacheAsync(picked);
-            await OpenArchivePathAsync(localPath, picked.FileName);
+
+            string localPath;
+#if WINDOWS
+            localPath = File.Exists(picked.FullPath)
+                ? picked.FullPath
+                : await CopyPickedFileToCacheAsync(picked);
+#else
+            localPath = await CopyPickedFileToCacheAsync(picked);
+#endif
+            await OpenAnyLocalFileAsync(localPath, Path.GetFileName(picked.FileName));
         }
         catch (Exception ex)
         {
-            SetBusy(false, "Could not open archive.");
+            SetBusy(false, "Could not open the selected file.");
             await DisplayAlert("NZip", ex.Message, "Close");
+        }
+    }
+
+    private static bool IsArchiveFileName(string fileName) =>
+        IsArchiveEntry(new ArchiveItem { Name = Path.GetFileName(fileName) });
+
+    private static ArchiveItem CreateLocalFileItem(string path, string displayName)
+    {
+        var name = Path.GetFileName(displayName);
+        var info = new FileInfo(path);
+        var extension = Path.GetExtension(name).TrimStart('.');
+        return new ArchiveItem
+        {
+            Key = name,
+            Name = name,
+            RelativePath = name,
+            TypeText = extension.Length == 0 ? "File" : extension.ToUpperInvariant(),
+            Size = info.Exists ? info.Length : 0,
+            Modified = info.Exists ? info.LastWriteTime : null,
+            Icon = ArchiveItem.GetIcon(name, directory: false)
+        };
+    }
+
+    private async Task OpenAnyLocalFileAsync(string path, string displayName)
+    {
+        if (!File.Exists(path)) return;
+        if (IsArchiveFileName(displayName))
+        {
+            await OpenArchivePathAsync(path, displayName);
+            return;
+        }
+
+        var item = CreateLocalFileItem(path, displayName);
+        if (!await ConfirmExternalOpenAsync(item)) return;
+        try
+        {
+            await LaunchLocalFileAsync(item, path);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false, $"No installed app could open {item.Name}.");
+            await DisplayAlert("Open file",
+                $"Windows could not find a compatible app for {item.Name}.\n\n{ex.Message}",
+                "Close");
         }
     }
 
