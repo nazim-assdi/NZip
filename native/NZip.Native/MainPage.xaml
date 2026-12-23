@@ -228,6 +228,8 @@
                                             Clicked="OnContextOpenClicked" />
                                         <MenuFlyoutItem Text="Open with…" CommandParameter="{Binding .}"
                                             Clicked="OnContextOpenWithClicked" />
+                                        <MenuFlyoutItem Text="Windows app & file type…" CommandParameter="{Binding .}"
+                                            Clicked="OnContextAppInfoClicked" />
                                         <MenuFlyoutItem Text="Edit a copy…" CommandParameter="{Binding .}"
                                             Clicked="OnContextEditCopyClicked" />
                                         <MenuFlyoutItem Text="View / Preview in NZip" CommandParameter="{Binding .}"
