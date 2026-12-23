@@ -100,7 +100,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NZip-Lite-Windows-x64-Installer
-          path: artifacts/windows/NZip-Setup-x64.exe
+          path: artifacts/windows/NZip-Lite-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -124,17 +124,17 @@ jobs:
           apk=$(find native/NZip.Native/bin/Release/net11.0-android -type f -name '*-Signed.apk' -print -quit)
           if [ -z "$apk" ]; then
             echo "No signed APK was produced."
-            find native/NZip.Native/bin/Debug/net11.0-android -type f -name '*.apk' -print
+            find native/NZip.Native/bin/Release/net11.0-android -type f -name '*.apk' -print
             exit 1
           fi
           cp "$apk" artifacts/android/NZip-Lite-ARM64.apk
-          test -s artifacts/android/NZip-Android.apk
-          unzip -l artifacts/android/NZip-Android.apk | grep -Eq 'META-INF/.*\.(RSA|DSA|EC)$'
-          jarsigner -verify artifacts/android/NZip-Android.apk
+          test -s artifacts/android/NZip-Lite-ARM64.apk
+          unzip -l artifacts/android/NZip-Lite-ARM64.apk | grep -Eq 'META-INF/.*\.(RSA|DSA|EC)$'
+          jarsigner -verify artifacts/android/NZip-Lite-ARM64.apk
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: NZip-Lite-Android-ARM64-APK
-          path: artifacts/android/NZip-Android.apk
+          path: artifacts/android/NZip-Lite-ARM64.apk
           if-no-files-found: error
           retention-days: 14
