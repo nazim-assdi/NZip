@@ -124,20 +124,21 @@ public partial class MainPage : ContentPage
 
         var compact = width < 560;
         RootGrid.Padding = compact
-            ? new Thickness(10, 8, 10, 8)
-            : new Thickness(22, 16, 22, 12);
-        RootGrid.RowSpacing = compact ? 8 : 11;
+            ? new Thickness(8, 6, 8, 6)
+            : new Thickness(8, 5, 8, 5);
+        RootGrid.RowSpacing = compact ? 6 : 5;
         HeaderPanel.Padding = compact
-            ? new Thickness(10, 8)
-            : new Thickness(16, 12);
-        LogoImage.WidthRequest = compact ? 48 : 60;
-        LogoImage.HeightRequest = compact ? 48 : 60;
+            ? new Thickness(7, 5)
+            : new Thickness(9, 4);
+        LogoImage.WidthRequest = compact ? 30 : 34;
+        LogoImage.HeightRequest = compact ? 30 : 34;
         HeaderTagline.IsVisible = width >= 390;
         foreach (var button in ActionsPanel.Children.OfType<Button>())
         {
-            button.WidthRequest = compact ? Math.Max(124, (width - 32) / 2) : 112;
-            button.FontSize = compact ? 11 : 12;
-            button.Padding = compact ? new Thickness(10, 8) : new Thickness(15, 10);
+            button.WidthRequest = compact ? Math.Max(124, (width - 32) / 2) : 76;
+            button.HeightRequest = compact ? 44 : 56;
+            button.FontSize = compact ? 10 : 9;
+            button.Padding = compact ? new Thickness(7, 6) : new Thickness(3, 3);
         }
     }
 
