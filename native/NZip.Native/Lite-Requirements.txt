@@ -1,0 +1,13 @@
+NZip Lite 2.8.0 — Windows requirements
+
+This is the small, framework-dependent Windows installer.
+
+Install these shared components once on the PC before launching NZip:
+1. .NET 11 Desktop Runtime (x64).
+2. A compatible Windows App SDK Runtime for the WinUI 3 app.
+
+NZip Lite does not bundle these runtimes. The trade-off keeps the installer much smaller and lets Windows share runtime files between compatible applications.
+
+Archive parsing, extraction and compression remain local. ZIP/RAR/7Z/TAR compatibility and the Rust native engine are not removed from the Lite app.
+
+For a PC that cannot install shared runtimes, use a self-contained NZip build instead; it is larger.
